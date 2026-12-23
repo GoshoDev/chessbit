@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Chessbit - Custom Assets & Stockfish AI</title>
+<title>Chessbit</title>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
 
@@ -734,42 +734,39 @@
     }
   }
 
+  /* The arrow sits in its own space beside the menu, so it never overlaps it */
   .side-wrap {
-    position: relative;
-    width: clamp(300px, 28vw, 450px);
+    display: flex;
+    align-items: center;
+    gap: 6px;
     flex: 0 1 auto;
   }
 
-  .side-wrap .sidebar { width: 100%; }
+  .side-wrap .sidebar { width: clamp(300px, 28vw, 450px); }
 
-  #sideToggleBtn {
-    position: absolute;
-    left: -22px;
-    top: calc(42% - 22px);
-    z-index: 5;
-    width: 44px;
-    height: 44px;
-    padding: 8px;
+  #sideToggleBtn,
+  #sideToggleBtn:hover:not(:disabled),
+  #sideToggleBtn:active:not(:disabled) {
+    flex-shrink: 0;
+    width: 28px;
+    height: 36px;
+    padding: 2px;
     display: flex;
     justify-content: center;
     align-items: center;
+    background: none;
+    border: 0;
+    box-shadow: none;
   }
 
+  #sideToggleBtn:focus:not(:focus-visible) { outline: none; }
+
   #sideToggleBtn img {
-    width: 100%;
-    height: 100%;
+    width: 24px;
+    height: 24px;
     object-fit: contain;
     image-rendering: pixelated;
     pointer-events: none;
-  }
-
-  body.focus-mode .side-wrap { display: contents; }
-
-  body.focus-mode #sideToggleBtn {
-    position: fixed;
-    left: auto;
-    right: 8px;
-    transform-origin: center;
   }
 
   /* Mirror the arrow while the menu is hidden */
@@ -786,22 +783,18 @@
     .side-wrap {
       width: 100%;
       max-width: 540px;
-      display: flex;
       flex-direction: column;
-      gap: 12px;
     }
 
+    .side-wrap .sidebar { width: 100%; }
+
+    /* Bigger invisible tap area on phones, same small arrow */
     #sideToggleBtn,
-    body.focus-mode #sideToggleBtn {
-      position: static;
+    #sideToggleBtn:hover:not(:disabled),
+    #sideToggleBtn:active:not(:disabled) {
       align-self: flex-end;
-      flex-shrink: 0;
-      width: 56px;
-      height: 48px;
-    }
-
-    body.focus-mode .side-wrap {
-      display: flex;
+      width: 44px;
+      height: 44px;
     }
 
     .sidebar { gap: 14px; }
