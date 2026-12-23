@@ -809,6 +809,88 @@
     input[type="range"]::-webkit-slider-thumb { width: 26px; height: 34px; }
     .palette-grid { grid-template-columns: repeat(6, 1fr); }
   }
+
+  .promo-overlay {
+    position: absolute;
+    inset: 5px; /* same area as the board */
+    background: rgba(0, 0, 0, 0.45);
+    display: none;
+    z-index: 10;
+  }
+
+  .promo-overlay.open { display: block; }
+
+  #promoModal .promo-btn,
+  #promoModal .promo-btn:hover:not(:disabled),
+  #promoModal .promo-btn:active:not(:disabled) {
+    position: absolute;
+    width: 12.5%;
+    height: 12.5%;
+    min-height: 0;
+    padding: 0;
+    background: none;
+    border: 0;
+    box-shadow: none;
+    transform: none;
+    cursor: pointer;
+  }
+
+  #promoModal .promo-btn img {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    object-fit: contain;
+    pointer-events: none;
+  }
+
+  #promoModal .promo-btn img.promo-circle {
+    width: 100%;
+    height: 100%;
+    image-rendering: auto;
+  }
+
+  #promoModal .promo-btn img.promo-piece { width: 82%; height: 82%; }
+
+  /* Plain grey circle if icons/circle.png is missing */
+  #promoModal .promo-btn.no-circle { background: #a8a8a8; border-radius: 50%; }
+
+  #promoModal .promo-btn:hover img.promo-piece,
+  #promoModal .promo-btn:focus-visible img.promo-piece { width: 94%; height: 94%; }
+
+  #customizerBackdrop .customizer-modal { max-height: 100%; overflow-y: auto; }
+
+  .chat-log {
+    height: 120px;
+    overflow-y: auto;
+    background: #101010;
+    border: 3px solid var(--border-dark);
+    padding: 7px;
+    font-family: monospace;
+    font-size: 12px;
+    overflow-wrap: anywhere;
+    user-select: text;
+  }
+
+  .chat-log .mine { color: #ffffff; }
+  .chat-log .theirs { color: #9fd08a; }
+
+  .chat-form {
+    display: flex;
+    gap: 8px;
+  }
+
+  #chatInput {
+    flex: 1;
+    min-width: 0;
+    background: #101010;
+    color: var(--text);
+    border: 3px solid var(--border-dark);
+    padding: 7px;
+    font-family: monospace;
+    font-size: 16px; /* 16px stops phones zooming in when you tap it */
+    user-select: text;
+  }
 </style>
 </head>
 <body class="piece-set-pixel">
@@ -822,12 +904,7 @@
 
     <div class="board-wrapper pixel-box">
       <canvas id="chessCanvas" width="1024" height="1024"></canvas>
-      <div id="promoModal" class="modal-overlay">
-        <div class="modal-box">
-          <div style="font-size: 10px; color: #ffffff;">PROMOTE PAWN</div>
-          <div class="promo-options" id="promoOptions"></div>
-        </div>
-      </div>
+      <div id="promoModal" class="promo-overlay" role="dialog" aria-label="Choose promotion piece"></div>
       <div id="startSideModal" class="modal-overlay open">
         <div class="modal-box side-picker-box">
           <div style="font-size: 10px; color: #ffffff;">CHOOSE SIDE</div>
@@ -881,6 +958,11 @@
           <input id="onlineLink" type="text" readonly placeholder="Creating link..." aria-label="Invite link">
           <button id="copyLinkBtn" type="button">Copy</button>
         </div>
+        <div class="chat-log" id="chatLog" aria-live="polite"></div>
+        <form class="chat-form" id="chatForm" autocomplete="off">
+          <input id="chatInput" type="text" maxlength="200" placeholder="Say something..." aria-label="Chat message">
+          <button type="submit">Send</button>
+        </form>
         <div class="btn-row-3">
           <button id="resignBtn" class="secondary" type="button">Resign</button>
           <button id="rematchBtn" class="secondary" type="button">Rematch</button>
@@ -960,7 +1042,7 @@
       </div>
 
       <div class="control-group">
-        <label for="editorTurnSelect">TURN TO MOVE</label>
+        <label for="editorTurnSelect">WHO MOVES FIRST</label>
         <select id="editorTurnSelect">
           <option value="w">White to Move</option>
           <option value="b">Black to Move</option>
@@ -968,10 +1050,10 @@
       </div>
 
       <div class="control-group">
-        <label for="editorModeSelect">PLAY CUSTOM POSITION</label>
+        <label for="editorModeSelect">YOU PLAY AS</label>
         <select id="editorModeSelect">
-          <option value="ai_white">Play White vs AI</option>
-          <option value="ai_black">Play Black vs AI</option>
+          <option value="ai_white">White vs AI</option>
+          <option value="ai_black">Black vs AI</option>
           <option value="local">2 Players (Local)</option>
         </select>
       </div>
@@ -1071,6 +1153,14 @@
         </div>
 
         <div class="control-group">
+          <label>AUTO QUEEN PROMOTION</label>
+          <div class="sound-mode-grid">
+            <button id="autoQueenOnBtn" class="sound-mode-btn" type="button">ON</button>
+            <button id="autoQueenOffBtn" class="sound-mode-btn" type="button">OFF</button>
+          </div>
+        </div>
+
+        <div class="control-group">
           <label>SOUND EFFECTS</label>
           <div class="sound-mode-grid">
             <button id="soundMode8BitBtn" class="sound-mode-btn" type="button">8-BIT</button>
@@ -1117,7 +1207,8 @@
   const STORAGE_KEYS = {
     board: 'chessbit_board_file_v1',
     pieces: 'chessbit_piece_set_v1',
-    soundMode: 'chessbit_sound_mode_v1'
+    soundMode: 'chessbit_sound_mode_v1',
+    autoQueen: 'chessbit_auto_queen_v1'
   };
 
   const DEFAULT_BOARD_FILE = 'backrounds/board.png';
@@ -1149,7 +1240,6 @@
   const moveHistoryEl = document.getElementById('moveHistory');
   const engineStatusEl = document.getElementById('engineStatus');
   const promoModal = document.getElementById('promoModal');
-  const promoOptions = document.getElementById('promoOptions');
   const startSideModal = document.getElementById('startSideModal');
   const pickWhiteBtn = document.getElementById('pickWhiteBtn');
   const pickBlackBtn = document.getElementById('pickBlackBtn');
@@ -1227,6 +1317,7 @@
   const $ = id => document.getElementById(id);
   const online = { active: false, host: false, ready: false, color: 'w', gameNo: 1, guestToken: null, full: false, iWantRematch: false, theyWantRematch: false };
   let resignedColor = null;
+  let flipBeforeEditor = false;
   let soundEnabled = true;
 
   const PIECE_SETS = {
@@ -1267,6 +1358,24 @@
   let activeBoardFile = BOARD_OPTIONS.some(b => b.board === savedBoard) ? savedBoard : DEFAULT_BOARD_FILE;
   let activePieceSet = PIECE_SETS[savedPieces] ? savedPieces : DEFAULT_PIECE_SET;
   let soundMode = (savedSoundMode === '8bit' || savedSoundMode === 'wood') ? savedSoundMode : DEFAULT_SOUND_MODE;
+
+  let autoQueen = readStorage(STORAGE_KEYS.autoQueen) === 'on'; // off unless turned on
+
+  function syncAutoQueenButtons() {
+    document.getElementById('autoQueenOnBtn').classList.toggle('active', autoQueen);
+    document.getElementById('autoQueenOffBtn').classList.toggle('active', !autoQueen);
+  }
+
+  function setAutoQueen(on) {
+    autoQueen = on;
+    writeStorage(STORAGE_KEYS.autoQueen, on ? 'on' : 'off');
+    syncAutoQueenButtons();
+    playChessSound('uiclick', { volumeScale: 0.85 });
+  }
+
+  document.getElementById('autoQueenOnBtn').addEventListener('click', () => setAutoQueen(true));
+  document.getElementById('autoQueenOffBtn').addEventListener('click', () => setAutoQueen(false));
+  syncAutoQueenButtons();
 
   function persistThemeSelection() {
     const okBoard = writeStorage(STORAGE_KEYS.board, activeBoardFile);
@@ -1396,6 +1505,7 @@
   }
 
   function goToHistoryIndex(targetIdx) {
+    closePromotion();
     if (activeTab === 'editor') return;
     const clamped = Math.max(0, Math.min(moveSnapshots.length - 1, targetIdx));
     viewIndex = clamped;
@@ -1947,6 +2057,7 @@
     activeBoardFile = DEFAULT_BOARD_FILE;
     activePieceSet = DEFAULT_PIECE_SET;
     soundMode = DEFAULT_SOUND_MODE;
+    setAutoQueen(false);
     persistThemeSelection();
     syncPieceSetRenderMode();
     syncSoundModeButtons();
@@ -2635,6 +2746,7 @@
   }
 
   function loadPuzzle(index) {
+    closePromotion();
     currentPuzzleIdx = ((index % PUZZLES.length) + PUZZLES.length) % PUZZLES.length;
     const p = PUZZLES[currentPuzzleIdx];
     puzzleSelect.value = String(currentPuzzleIdx);
@@ -2753,7 +2865,7 @@
       if (selectedSquare && selectedSquare !== clickedSq) {
         const targetMatch = pmTurnGame.moves({ square: selectedSquare, verbose: true }).find(m => m.to === clickedSq);
         if (targetMatch) {
-          queuePremove(selectedSquare, clickedSq, targetMatch.flags.includes('p') ? 'q' : undefined);
+          requestPremove(selectedSquare, clickedSq, targetMatch.flags.includes('p'));
           selectedSquare = null;
           legalMoves = [];
           requestRender();
@@ -2886,7 +2998,7 @@
         const pmTurnGame = new Chess(parts.join(' '));
         const pmMatch = pmTurnGame.moves({ square: fromSq, verbose: true }).find(m => m.to === dropSq);
         if (pmMatch) {
-          queuePremove(fromSq, dropSq, pmMatch.flags.includes('p') ? 'q' : undefined);
+          requestPremove(fromSq, dropSq, pmMatch.flags.includes('p'));
           selectedSquare = null;
           legalMoves = [];
         }
@@ -2946,34 +3058,102 @@
     toggleFocusMode();
   });
 
-  function openPromotionModal(from, to, shouldSlide) {
-    pendingPromotion = { from, to, shouldSlide };
-    promoOptions.innerHTML = '';
+  function closePromotion() {
+    pendingPromotion = null;
+    promoModal.classList.remove('open');
+    promoModal.innerHTML = '';
+  }
+
+  // Shows Q, N, R, B in a column starting on the promotion square
+  function showPromotionMenu(to, color, onPick) {
+    closePromotion();
+    pendingPromotion = { to };
     const setKey = getActivePieceSet();
-    const color = game.turn();
-    ['q', 'r', 'b', 'n'].forEach(type => {
-      const btn = document.createElement('div');
+    const { col, row } = squareToCoords(to);
+
+    ['q', 'n', 'r', 'b'].forEach((type, i) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
       btn.className = 'promo-btn';
+      btn.dataset.piece = type;
+      btn.setAttribute('aria-label', { q: 'Queen', n: 'Knight', r: 'Rook', b: 'Bishop' }[type]);
+      btn.style.left = `${col * 12.5}%`;
+      btn.style.top = `${(row < 4 ? row + i : row - i) * 12.5}%`;
+
+      const circle = document.createElement('img');
+      circle.className = 'promo-circle';
+      circle.alt = '';
+      circle.onerror = () => { circle.remove(); btn.classList.add('no-circle'); };
+      circle.src = 'icons/circle.png';
+      btn.appendChild(circle);
+
       const key = color + type;
       if (pieceLoadedStatus[setKey][key]) {
         const img = document.createElement('img');
+        img.className = 'promo-piece';
+        img.alt = '';
         img.src = getPiecePreviewSrc(key);
         btn.appendChild(img);
       } else {
-        btn.textContent = type.toUpperCase();
+        const text = document.createElement('span');
+        text.textContent = type.toUpperCase();
+        text.style.cssText = 'position:relative;color:#111';
+        btn.appendChild(text);
       }
-      btn.onclick = () => {
-        const p = pendingPromotion;
-        pendingPromotion = null;
-        promoModal.classList.remove('open');
-        performAnimatedMove(p.from, p.to, type, p.shouldSlide, false);
-      };
-      promoOptions.appendChild(btn);
+
+      const pick = () => { closePromotion(); onPick(type); };
+      // pointerdown, so the tap that opened the menu can't also pick a piece
+      btn.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        pick();
+      });
+      btn.addEventListener('click', (e) => { if (e.detail === 0) pick(); }); // keyboard
+      promoModal.appendChild(btn);
     });
     promoModal.classList.add('open');
   }
 
+  // Tap outside the column, or press Escape, to cancel
+  promoModal.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    closePromotion();
+    selectedSquare = null;
+    legalMoves = [];
+    requestRender();
+  });
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && pendingPromotion) { closePromotion(); requestRender(); }
+  });
+
+  function openPromotionModal(from, to, shouldSlide) {
+    if (autoQueen) {
+      performAnimatedMove(from, to, 'q', shouldSlide, false);
+      return;
+    }
+    selectedSquare = null;
+    legalMoves = [];
+    requestRender();
+    showPromotionMenu(to, game.turn(), type => performAnimatedMove(from, to, type, shouldSlide, false));
+  }
+
+  function requestPremove(from, to, isPromotion) {
+    if (!isPromotion) { queuePremove(from, to); return; }
+    if (autoQueen) { queuePremove(from, to, 'q'); return; }
+    const color = getActiveHumanSide();
+    showPromotionMenu(to, color, type => {
+      // The opponent may have moved while the menu was open
+      if (game.turn() !== color) { queuePremove(from, to, type); return; }
+      if (game.moves({ square: from, verbose: true }).some(m => m.to === to)) {
+        performAnimatedMove(from, to, type, true, false);
+      }
+    });
+  }
+
   function updateStatus() {
+    if (pendingPromotion && (gameOverByClock || game.game_over())) closePromotion();
+
     if (activeTab === 'editor') {
       statusText.classList.remove('check');
       statusText.textContent = 'BOARD EDITOR MODE';
@@ -3062,6 +3242,7 @@
       const targetTab = btn.dataset.tab;
       if (targetTab === activeTab) return;
 
+      closePromotion();
       playChessSound('uiclick', { volumeScale: 0.7 });
       cancelAI();
       isDragging = false;
@@ -3072,6 +3253,14 @@
       selectedSquare = null;
       legalMoves = [];
       canvas.classList.remove('grabbing');
+
+      // The editor starts on the side you were already playing
+      if (targetTab === 'editor') {
+        flipBeforeEditor = flipped;
+        editorModeSelect.value = { w: 'ai_white', b: 'ai_black', none: 'local' }[sideSelect.value];
+      } else if (activeTab === 'editor') {
+        flipped = flipBeforeEditor;
+      }
 
       activeTab = targetTab;
       tabButtons.forEach(b => b.classList.toggle('active', b.dataset.tab === targetTab));
@@ -3108,6 +3297,13 @@
     editorBoard = temp.board().map(r => r.map(c => (c ? { color: c.color, type: c.type } : null)));
     lastEditorPaintKey = null;
     playChessSound('move', { cooldown: 80 });
+    requestRender();
+  });
+
+  // Turn the board right away so you can see which side you picked
+  editorModeSelect.addEventListener('change', () => {
+    if (editorModeSelect.value !== 'local') flipped = editorModeSelect.value === 'ai_black';
+    renderClocks();
     requestRender();
   });
 
@@ -3156,6 +3352,7 @@
   timeControlSelect.addEventListener('change', () => { resetClocks(); requestRender(); });
 
   sideSelect.addEventListener('change', () => {
+    closePromotion();
     cancelAI();
     premoves = [];
     if (sideSelect.value === 'b') flipped = true;
@@ -3188,6 +3385,7 @@
   });
 
   newGameBtn.addEventListener('click', () => {
+    closePromotion();
     ensureAudio();
     playChessSound('uiclick', { volumeScale: 0.7 });
     cancelAI();
@@ -3210,6 +3408,7 @@
   });
 
   undoBtn.addEventListener('click', () => {
+    closePromotion();
     if (aiThinking || aiTimerId || moveSnapshots.length <= 1) return;
     playChessSound('uiclick', { volumeScale: 0.7 });
     cancelAI();
@@ -3229,6 +3428,7 @@
 
   flipBtn.addEventListener('click', () => {
     playChessSound('uiclick', { volumeScale: 0.7 });
+    closePromotion();
     flipped = !flipped;
     renderClocks();
     requestRender();
@@ -3275,6 +3475,15 @@
     }
   }
 
+  function addChatLine(who, text, cls) {
+    const log = $('chatLog');
+    const line = document.createElement('div');
+    line.className = cls;
+    line.textContent = `${who}: ${text}`; // plain text only, never HTML
+    log.appendChild(line);
+    log.scrollTop = log.scrollHeight;
+  }
+
   function moveList() {
     return moveSnapshots.slice(1).map(s => ({ from: s.from, to: s.to, promotion: s.moveObj.promotion }));
   }
@@ -3292,8 +3501,7 @@
     premoves = [];
     selectedSquare = null;
     legalMoves = [];
-    pendingPromotion = null;
-    promoModal.classList.remove('open');
+    closePromotion();
     playOutcomeSound(over.loser === 'w' ? 'b' : 'w');
     updateStatus();
     updateHistoryUI();
@@ -3320,8 +3528,7 @@
     arrows = [];
     highlights.clear();
     activeAnimations = [];
-    pendingPromotion = null;
-    promoModal.classList.remove('open');
+    closePromotion();
     online.iWantRematch = online.theyWantRematch = false;
   }
 
@@ -3417,6 +3624,11 @@
       }
       tryExecuteQueuedPremoves();
       refreshOnlineUI();
+    } else if (msg.type === 'chat') {
+      if (typeof msg.text === 'string' && msg.text.trim()) {
+        addChatLine('FRIEND', msg.text.slice(0, 200), 'theirs');
+        playChessSound('uiclick', { volumeScale: 0.8 });
+      }
     } else if (msg.type === 'over') {
       if (msg.over && msg.over.loser !== online.color) applyOver(msg.over);
       refreshOnlineUI();
@@ -3589,6 +3801,14 @@
     send({ type: 'rematch', gameNo: online.gameNo });
     refreshOnlineUI();
     startRematchIfAgreed();
+  });
+  $('chatForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const text = $('chatInput').value.trim().slice(0, 200);
+    if (!text || !online.ready) return; // keeps your text until you're connected
+    send({ type: 'chat', gameNo: online.gameNo, text });
+    addChatLine('YOU', text, 'mine');
+    $('chatInput').value = '';
   });
   $('leaveBtn').addEventListener('click', () => {
     if (client) client.end(true);
