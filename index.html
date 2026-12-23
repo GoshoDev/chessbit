@@ -280,6 +280,21 @@
     outline: none;
   }
 
+  .lobby-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+  }
+
+  #lobbyBackdrop .sound-mode-btn:hover:not(.active) {
+    background: var(--btn-hover);
+  }
+
+  #lobbyBackdrop .customizer-modal {
+    max-height: 100%;
+    overflow-y: auto;
+  }
+
   #onlineLink {
     width: 100%;
     background: #101010;
@@ -780,14 +795,6 @@
     <!-- TAB 1: PLAY -->
     <div id="tab-play" class="tab-panel active">
       <button id="onlineStartBtn" type="button">Play A Friend Online</button>
-      <div class="control-group">
-        <label for="onlineColorSelect">ONLINE: YOUR COLOR</label>
-        <select id="onlineColorSelect">
-          <option value="random">Random</option>
-          <option value="w">White</option>
-          <option value="b">Black</option>
-        </select>
-      </div>
       <div id="onlineBox" class="puzzle-card" style="display:none">
         <div class="puzzle-desc" id="onlineStatus"></div>
         <div class="control-group">
@@ -806,6 +813,10 @@
           <option value="unlimited">Unlimited (No Clock)</option>
           <option value="1+0">Bullet (1+0)</option>
           <option value="2+1">Bullet (2+1)</option>
+          <option value="3+0">Blitz (3+0)</option>
+          <option value="3+2">Blitz (3+2)</option>
+          <option value="5+0">Blitz (5+0)</option>
+          <option value="5+3">Blitz (5+3)</option>
           <option value="10+0" selected>Rapid (10+0)</option>
           <option value="15+10">Rapid (15+10)</option>
           <option value="30+0">Classical (30+0)</option>
@@ -930,6 +941,34 @@
   </div>
 </div>
 
+<!-- Online lobby -->
+<div id="lobbyBackdrop" class="customizer-backdrop" role="dialog" aria-modal="true" aria-label="Create online game">
+  <div class="customizer-modal pixel-box">
+    <div class="customizer-header"><span>CREATE ONLINE GAME</span><button id="closeLobbyBtn" class="secondary" type="button">X</button></div>
+    <div class="control-group">
+      <label>BULLET</label>
+      <div class="lobby-grid"><button type="button" class="sound-mode-btn" data-tc="1+0">1+0</button><button type="button" class="sound-mode-btn" data-tc="2+1">2+1</button></div>
+    </div>
+    <div class="control-group">
+      <label>BLITZ</label>
+      <div class="lobby-grid"><button type="button" class="sound-mode-btn" data-tc="3+0">3+0</button><button type="button" class="sound-mode-btn" data-tc="3+2">3+2</button><button type="button" class="sound-mode-btn" data-tc="5+0">5+0</button><button type="button" class="sound-mode-btn" data-tc="5+3">5+3</button></div>
+    </div>
+    <div class="control-group">
+      <label>RAPID</label>
+      <div class="lobby-grid"><button type="button" class="sound-mode-btn" data-tc="10+0">10+0</button><button type="button" class="sound-mode-btn" data-tc="15+10">15+10</button></div>
+    </div>
+    <div class="control-group">
+      <label>OTHER</label>
+      <div class="lobby-grid"><button type="button" class="sound-mode-btn" data-tc="30+0">30+0</button><button type="button" class="sound-mode-btn" data-tc="45+15">45+15</button><button type="button" class="sound-mode-btn" data-tc="unlimited">No clock</button></div>
+    </div>
+    <div class="control-group">
+      <label>YOUR SIDE</label>
+      <div class="lobby-grid"><button type="button" class="sound-mode-btn" data-side="w">White</button><button type="button" class="sound-mode-btn" data-side="b">Black</button><button type="button" class="sound-mode-btn" data-side="random">Random</button></div>
+    </div>
+    <button id="createLobbyBtn" type="button">Create Invite Link</button>
+  </div>
+</div>
+
 <!-- Board, Piece & Sound Customizer Modal -->
 <div id="customizerBackdrop" class="customizer-backdrop" role="dialog" aria-modal="true" aria-label="Board, Piece and Sound Customizer">
   <div class="customizer-modal pixel-box">
@@ -971,7 +1010,7 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 
 <script>
 (() => {
@@ -3111,11 +3150,16 @@
   });
 
   // ==========================================
-  // 10. ONLINE 1v1 (PeerJS / WebRTC, works on GitHub Pages)
+  // 10. ONLINE 1v1 (relayed through a public MQTT server, works on GitHub Pages)
   // ==========================================
   const roomParam = (new URLSearchParams(location.search).get('room') || '').replace(/[^a-z0-9-]/gi, '');
-  let peer = null;
-  let conn = null;
+  // Both players must use the same relay, so the link says which one
+  const RELAYS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
+  let relayIdx = Number(new URLSearchParams(location.search).get('s')) === 1 ? 1 : 0;
+  let client = null;
+  let room = roomParam;
+  let lobbyTc = '10+0';
+  let lobbySide = 'random';
   let lastHeard = 0;
 
   function randomId() {
@@ -3133,8 +3177,17 @@
 
   function setOnlineStatus(text) { $('onlineStatus').textContent = text; }
 
+  function publish(msg) {
+    if (!client || !client.connected) return;
+    client.publish(`chessbit/v1/${room}/${online.host ? 'toGuest' : 'toHost'}`, JSON.stringify(msg), { qos: 1 });
+  }
+
   function send(msg) {
-    if (conn && conn.open) conn.send(msg);
+    if (online.host) {
+      if (online.guestToken) publish({ ...msg, addr: online.guestToken });
+    } else {
+      publish({ ...msg, token: myToken });
+    }
   }
 
   function moveList() {
@@ -3289,34 +3342,70 @@
     }
   }
 
-  function wireConnection(c) {
-    c.on('data', d => {
-      if (c === conn) return onMessage(d);
-      // A new incoming connection must identify itself before it can take the seat
-      if (!online.host || !d || d.type !== 'hello') return;
-      const seatFree = !online.guestToken || online.guestToken === d.token;
-      if (!seatFree) { c.send({ type: 'full' }); return; }
-      online.guestToken = d.token;
-      const old = conn;
-      conn = c;
-      if (old) old.close();
-      onMessage(d);
-    });
-    c.on('close', () => { if (c === conn) markDisconnected(); });
-    c.on('error', () => { if (c === conn) markDisconnected(); });
+  function sayHello() {
+    send({ type: 'hello', gameNo: online.gameNo, moves: moveList(), over: overState() });
   }
 
-  function connectToHost() {
-    if (!peer || peer.destroyed || peer.disconnected || online.full) return;
-    if (conn) conn.close();
-    const c = peer.connect(roomParam, { reliable: true, serialization: 'json' });
-    conn = c;
-    lastHeard = Date.now();
-    wireConnection(c);
-    c.on('open', () => {
-      lastHeard = Date.now();
-      c.send({ type: 'hello', token: myToken, gameNo: online.gameNo, moves: moveList(), over: overState() });
+  // Sort out who a relayed message is from before acting on it
+  function receive(raw) {
+    let msg;
+    try { msg = JSON.parse(raw); } catch (_) { return; }
+    if (!msg || typeof msg !== 'object') return;
+    if (online.host) {
+      if (!msg.token) return;
+      if (!online.guestToken && msg.type === 'hello') online.guestToken = msg.token;
+      if (msg.token !== online.guestToken) {
+        if (msg.type === 'hello') publish({ type: 'full', addr: msg.token });
+        return;
+      }
+    } else {
+      if (msg.addr !== myToken) return;
+      // The host lost us: introduce ourselves again
+      if (msg.type === 'ping' && !msg.ready) { markDisconnected('RECONNECTING...'); return; }
+    }
+    onMessage(msg);
+  }
+
+  function connectRelay() {
+    const c = mqtt.connect(RELAYS[relayIdx], { clientId: 'cb-' + randomId(), connectTimeout: 8000, reconnectPeriod: 2000 });
+    client = c;
+    let everConnected = false;
+
+    c.on('connect', () => {
+      everConnected = true;
+      markDisconnected('RECONNECTING...');
+      c.subscribe(`chessbit/v1/${room}/${online.host ? 'toHost' : 'toGuest'}`, { qos: 1 }, err => {
+        if (err) { setOnlineStatus('RELAY REFUSED THE CONNECTION. RELOAD'); return; }
+        if (online.host) {
+          const url = new URL(location.href);
+          url.search = `?room=${room}&s=${relayIdx}`;
+          url.hash = '';
+          $('onlineLink').value = url.href;
+          if (!online.ready) {
+            setOnlineStatus(location.protocol === 'file:'
+              ? 'UPLOAD TO GITHUB FIRST: THIS LINK ONLY WORKS ON YOUR PC'
+              : 'SEND THE LINK TO YOUR FRIEND. KEEP THIS TAB OPEN');
+          }
+        } else {
+          setOnlineStatus('WAITING FOR HOST. THEIR TAB MUST BE OPEN...');
+          sayHello();
+        }
+      });
     });
+    c.on('message', (_, payload) => receive(payload.toString()));
+    c.on('close', () => {
+      if (c !== client) return;
+      markDisconnected('CONNECTION LOST. RECONNECTING...');
+      // A host that never got through tries the backup relay
+      if (online.host && !everConnected && relayIdx + 1 < RELAYS.length) {
+        c.end(true);
+        relayIdx++;
+        connectRelay();
+      } else if (!everConnected) {
+        setOnlineStatus('CANNOT REACH THE RELAY SERVER. RETRYING...');
+      }
+    });
+    c.on('error', () => {});
   }
 
   function enterOnlineMode(isHost) {
@@ -3333,58 +3422,59 @@
   }
 
   function startOnline() {
-    if (typeof Peer === 'undefined') {
+    if (typeof mqtt === 'undefined') {
       alert('Online library did not load. Check your internet or ad blocker and reload.');
       return;
     }
     const isHost = !roomParam;
     if (isHost) {
       document.querySelector('[data-tab="play"]').click();
-      const pick = $('onlineColorSelect').value;
       enterOnlineMode(true);
+      timeControlSelect.value = lobbyTc;
       clearBoardState();
-      setColor(pick === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : pick);
+      setColor(lobbySide === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : lobbySide);
+      room = randomId();
     } else {
       enterOnlineMode(false);
     }
     setOnlineStatus('CONNECTING...');
     refreshOnlineUI();
-
-    peer = isHost ? new Peer('chessbit-' + randomId()) : new Peer();
-
-    peer.on('open', id => {
-      if (isHost) {
-        const url = new URL(location.href);
-        url.search = '?room=' + id;
-        url.hash = '';
-        $('onlineLink').value = url.href;
-        if (!online.ready) {
-          setOnlineStatus(location.protocol === 'file:'
-            ? 'UPLOAD TO GITHUB FIRST: THIS LINK ONLY WORKS ON YOUR PC'
-            : 'SEND THE LINK TO YOUR FRIEND. KEEP THIS TAB OPEN');
-        }
-      } else if (!online.ready) {
-        connectToHost();
-      }
-    });
-    peer.on('connection', c => { if (isHost) wireConnection(c); });
-    peer.on('disconnected', () => setTimeout(() => { if (!peer.destroyed && peer.disconnected) peer.reconnect(); }, 2000));
-    peer.on('error', err => {
-      if (err.type === 'peer-unavailable') setOnlineStatus('HOST NOT FOUND. THEIR TAB MUST BE OPEN. RETRYING...');
-      else if (!online.ready) setOnlineStatus('CONNECTION ERROR: ' + String(err.type).toUpperCase());
-    });
+    connectRelay();
 
     // Heartbeat, retry, and clock flag (also runs when the tab is in the background)
+    let ticks = 0;
     setInterval(() => {
-      send({ type: 'ping' });
+      ticks++;
+      send({ type: 'ping', ready: online.ready });
       if (online.ready) {
         tickClocks(performance.now());
         refreshButtonsOnly();
-        if (Date.now() - lastHeard > 10000) markDisconnected();
+        if (Date.now() - lastHeard > 12000) markDisconnected();
+      } else if (!isHost && !online.full && ticks % 3 === 0) {
+        sayHello();
       }
-      if (!isHost && !online.ready && Date.now() - lastHeard > 6000) connectToHost();
     }, 1000);
   }
+
+  function openLobby() {
+    ensureAudio();
+    lobbyTc = timeControlSelect.value;
+    syncLobby();
+    $('lobbyBackdrop').classList.add('open');
+  }
+
+  function syncLobby() {
+    document.querySelectorAll('[data-tc]').forEach(b => b.classList.toggle('active', b.dataset.tc === lobbyTc));
+    document.querySelectorAll('[data-side]').forEach(b => b.classList.toggle('active', b.dataset.side === lobbySide));
+  }
+
+  document.querySelectorAll('[data-tc]').forEach(b => b.addEventListener('click', () => { lobbyTc = b.dataset.tc; syncLobby(); }));
+  document.querySelectorAll('[data-side]').forEach(b => b.addEventListener('click', () => { lobbySide = b.dataset.side; syncLobby(); }));
+  $('closeLobbyBtn').addEventListener('click', () => $('lobbyBackdrop').classList.remove('open'));
+  $('createLobbyBtn').addEventListener('click', () => {
+    $('lobbyBackdrop').classList.remove('open');
+    startOnline();
+  });
 
   function refreshButtonsOnly() {
     const over = gameOverByClock || game.game_over();
@@ -3392,8 +3482,8 @@
     $('rematchBtn').disabled = !online.ready || !over || online.iWantRematch;
   }
 
-  $('onlineStartBtn').addEventListener('click', () => { ensureAudio(); startOnline(); });
-  $('pickOnlineBtn').addEventListener('click', () => { ensureAudio(); startOnline(); });
+  $('onlineStartBtn').addEventListener('click', openLobby);
+  $('pickOnlineBtn').addEventListener('click', openLobby);
   $('copyLinkBtn').addEventListener('click', async () => {
     const input = $('onlineLink');
     if (!input.value) return;
@@ -3416,7 +3506,7 @@
     startRematchIfAgreed();
   });
   $('leaveBtn').addEventListener('click', () => {
-    if (peer) peer.destroy();
+    if (client) client.end(true);
     location.href = location.pathname;
   });
 
