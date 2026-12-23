@@ -280,6 +280,22 @@
     outline: none;
   }
 
+  #onlineLink {
+    width: 100%;
+    background: #101010;
+    color: var(--text);
+    border: 3px solid var(--border-dark);
+    padding: 7px;
+    font-family: monospace;
+    font-size: 11px;
+    user-select: text;
+  }
+
+  button:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
   select:hover {
     border-color: #ffffff;
   }
@@ -729,7 +745,8 @@
             <button id="pickBlackBtn" class="secondary">BLACK</button>
             <button id="pickRandomBtn" class="secondary">RANDOM</button>
           </div>
-          <button id="pickLocalBtn" class="secondary">2 PLAYERS</button>
+          <button id="pickLocalBtn" class="secondary">2 PLAYERS (SAME PC)</button>
+          <button id="pickOnlineBtn">PLAY A FRIEND ONLINE</button>
         </div>
       </div>
     </div>
@@ -762,6 +779,27 @@
 
     <!-- TAB 1: PLAY -->
     <div id="tab-play" class="tab-panel active">
+      <button id="onlineStartBtn" type="button">Play A Friend Online</button>
+      <div class="control-group">
+        <label for="onlineColorSelect">ONLINE: YOUR COLOR</label>
+        <select id="onlineColorSelect">
+          <option value="random">Random</option>
+          <option value="w">White</option>
+          <option value="b">Black</option>
+        </select>
+      </div>
+      <div id="onlineBox" class="puzzle-card" style="display:none">
+        <div class="puzzle-desc" id="onlineStatus"></div>
+        <div class="control-group">
+          <input id="onlineLink" type="text" readonly placeholder="Creating link..." aria-label="Invite link">
+          <button id="copyLinkBtn" type="button">Copy</button>
+        </div>
+        <div class="btn-row-3">
+          <button id="resignBtn" class="secondary" type="button">Resign</button>
+          <button id="rematchBtn" class="secondary" type="button">Rematch</button>
+          <button id="leaveBtn" class="secondary" type="button">Leave</button>
+        </div>
+      </div>
       <div class="control-group">
         <label for="timeControlSelect">TIME CONTROL</label>
         <select id="timeControlSelect">
@@ -933,6 +971,8 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+
 <script>
 (() => {
   const canvas = document.getElementById('chessCanvas');
@@ -1067,6 +1107,9 @@
   let aiRequestId = 0;
   let startupSideChosen = false;
   let pendingPromotion = null;
+  const $ = id => document.getElementById(id);
+  const online = { active: false, host: false, ready: false, color: 'w', gameNo: 1, guestToken: null, full: false, iWantRematch: false, theyWantRematch: false };
+  let resignedColor = null;
   let soundEnabled = true;
 
   const PIECE_SETS = {
@@ -1317,24 +1360,28 @@
     const dt = now - lastClockTick;
     lastClockTick = now;
 
-    if (!startupSideChosen || !clockEnabled || game.game_over() || gameOverByClock || activeTab === 'editor' || moveSnapshots.length <= 1) {
+    if (!startupSideChosen || !clockEnabled || game.game_over() || gameOverByClock || activeTab === 'editor' || moveSnapshots.length <= 1 || (online.active && !online.ready)) {
       renderClocks();
       return;
     }
 
     if (game.turn() === 'w') {
       whiteTimeMs = Math.max(0, whiteTimeMs - dt);
-      if (whiteTimeMs <= 0) {
+      // Online: only the player whose own clock ran out calls the flag
+      if (whiteTimeMs <= 0 && !(online.active && online.color !== 'w')) {
         gameOverByClock = true;
         premoves = [];
+        if (online.active) send({ type: 'over', gameNo: online.gameNo, over: { loser: 'w', resigned: false } });
         playOutcomeSound('b');
         updateStatus();
       }
     } else {
       blackTimeMs = Math.max(0, blackTimeMs - dt);
-      if (blackTimeMs <= 0) {
+      // Online: only the player whose own clock ran out calls the flag
+      if (blackTimeMs <= 0 && !(online.active && online.color !== 'b')) {
         gameOverByClock = true;
         premoves = [];
+        if (online.active) send({ type: 'over', gameNo: online.gameNo, over: { loser: 'b', resigned: false } });
         playOutcomeSound('w');
         updateStatus();
       }
@@ -1848,12 +1895,13 @@
   }
 
   function getActiveHumanSide() {
+    if (online.active) return online.color;
     if (activeTab === 'puzzles') return puzzleOpponentSelect.value === 'local' ? 'none' : 'w';
     return sideSelect.value;
   }
 
   function askAIForMove() {
-    if (!startupSideChosen || activeTab === 'editor' || game.game_over() || gameOverByClock) return;
+    if (online.active || !startupSideChosen || activeTab === 'editor' || game.game_over() || gameOverByClock) return;
     const playerSide = getActiveHumanSide();
     if (playerSide === 'none' || game.turn() === playerSide) return;
     if (aiThinking || aiTimerId) return;
@@ -2003,10 +2051,12 @@
     updateHistoryUI();
   }
 
-  function performAnimatedMove(from, to, promotion, shouldSlide, isFromPremove = false) {
+  function performAnimatedMove(from, to, promotion, shouldSlide, isFromPremove = false, fromNetwork = false) {
     if (gameOverByClock || game.game_over()) return;
     if (isViewingHistory()) viewIndex = moveSnapshots.length - 1;
 
+    if (online.active) tickClocks(performance.now());
+    if (gameOverByClock) return;
     const movingPiece = game.get(from);
     const moverColor = game.turn();
     const moveObj = game.move({ from, to, promotion });
@@ -2032,6 +2082,11 @@
         toX: endCoords.col * 128, toY: endCoords.row * 128,
         toSq: to, startTime: performance.now(), duration: 155
       });
+    }
+
+    if (online.active && !fromNetwork && moverColor === online.color) {
+      send({ type: 'move', gameNo: online.gameNo, ply: moveSnapshots.length - 1, from, to,
+             promotion: moveObj.promotion, time: moverColor === 'w' ? whiteTimeMs : blackTimeMs });
     }
 
     triggerMoveSound(moveObj);
@@ -2196,7 +2251,7 @@
       loserColor = viewGame.turn();
       winnerColor = loserColor === 'w' ? 'b' : 'w';
     } else if (!isViewingHistory() && gameOverByClock) {
-      loserColor = game.turn();
+      loserColor = resignedColor || game.turn();
       winnerColor = loserColor === 'w' ? 'b' : 'w';
     }
     if (!winnerColor || !loserColor) return;
@@ -2503,6 +2558,7 @@
 
   canvas.addEventListener('pointerdown', (e) => {
     if (!startupSideChosen && activeTab === 'play') return;
+    if (online.active && !online.ready) return;
     ensureAudio();
     const pos = getCanvasClientPos(e.clientX, e.clientY);
     const col = Math.floor(pos.x / 128);
@@ -2808,6 +2864,12 @@
     const turnName = game.turn() === 'w' ? 'WHITE' : 'BLACK';
     statusText.classList.remove('check');
 
+    if (resignedColor) {
+      statusText.classList.add('check');
+      statusText.textContent = `${resignedColor === 'w' ? 'WHITE' : 'BLACK'} RESIGNED`;
+      return;
+    }
+
     if (gameOverByClock) {
       statusText.classList.add('check');
       statusText.textContent = `TIME OUT! ${game.turn() === 'w' ? 'BLACK' : 'WHITE'} WINS`;
@@ -3048,6 +3110,316 @@
     requestRender();
   });
 
+  // ==========================================
+  // 10. ONLINE 1v1 (PeerJS / WebRTC, works on GitHub Pages)
+  // ==========================================
+  const roomParam = (new URLSearchParams(location.search).get('room') || '').replace(/[^a-z0-9-]/gi, '');
+  let peer = null;
+  let conn = null;
+  let lastHeard = 0;
+
+  function randomId() {
+    return Array.from(crypto.getRandomValues(new Uint8Array(9)), b => (b % 36).toString(36)).join('');
+  }
+
+  function getToken() {
+    try {
+      let t = sessionStorage.getItem('chessbit_token');
+      if (!t) { t = randomId(); sessionStorage.setItem('chessbit_token', t); }
+      return t;
+    } catch (_) { return randomId(); }
+  }
+  const myToken = getToken();
+
+  function setOnlineStatus(text) { $('onlineStatus').textContent = text; }
+
+  function send(msg) {
+    if (conn && conn.open) conn.send(msg);
+  }
+
+  function moveList() {
+    return moveSnapshots.slice(1).map(s => ({ from: s.from, to: s.to, promotion: s.moveObj.promotion }));
+  }
+
+  function overState() {
+    return gameOverByClock ? { loser: resignedColor || game.turn(), resigned: !!resignedColor } : null;
+  }
+
+  function applyOver(over) {
+    if (!over || gameOverByClock || game.game_over() || !['w', 'b'].includes(over.loser)) return;
+    if (!over.resigned && over.loser !== game.turn()) return;
+    gameOverByClock = true;
+    resignedColor = over.resigned ? over.loser : null;
+    if (!over.resigned) { if (over.loser === 'w') whiteTimeMs = 0; else blackTimeMs = 0; }
+    premoves = [];
+    selectedSquare = null;
+    legalMoves = [];
+    pendingPromotion = null;
+    promoModal.classList.remove('open');
+    playOutcomeSound(over.loser === 'w' ? 'b' : 'w');
+    updateStatus();
+    updateHistoryUI();
+    renderClocks();
+    requestRender();
+  }
+
+  function sendState() {
+    send({
+      type: 'state', gameNo: online.gameNo, yourColor: online.color === 'w' ? 'b' : 'w',
+      tc: timeControlSelect.value, moves: moveList(), w: whiteTimeMs, b: blackTimeMs, over: overState()
+    });
+  }
+
+  function clearBoardState() {
+    game.reset();
+    rebuildHistoryFromGame(game.fen());
+    resetClocks();
+    resignedColor = null;
+    premoves = [];
+    selectedSquare = null;
+    legalMoves = [];
+    lastMove = null;
+    arrows = [];
+    highlights.clear();
+    activeAnimations = [];
+    pendingPromotion = null;
+    promoModal.classList.remove('open');
+    online.iWantRematch = online.theyWantRematch = false;
+  }
+
+  function setColor(color) {
+    online.color = color;
+    sideSelect.value = color;
+    flipped = color === 'b';
+  }
+
+  function loadState(s) {
+    online.gameNo = s.gameNo;
+    timeControlSelect.value = s.tc;
+    clearBoardState();
+    setColor(s.yourColor === 'b' ? 'b' : 'w');
+    for (const m of s.moves) game.move(m);
+    rebuildHistoryFromGame(new Chess().fen());
+    whiteTimeMs = s.w;
+    blackTimeMs = s.b;
+    lastClockTick = performance.now();
+    applyOver(s.over);
+  }
+
+  function markConnected() {
+    online.ready = true;
+    lastClockTick = performance.now();
+    $('onlineLink').parentElement.style.display = 'none';
+    setOnlineStatus(`CONNECTED. YOU ARE ${online.color === 'w' ? 'WHITE' : 'BLACK'}`);
+    refreshOnlineUI();
+  }
+
+  function markDisconnected(text) {
+    if (!online.ready) return;
+    tickClocks(performance.now());
+    online.ready = false;
+    if (online.host) $('onlineLink').parentElement.style.display = '';
+    setOnlineStatus(text || 'FRIEND DISCONNECTED. CLOCKS PAUSED, WAITING...');
+    refreshOnlineUI();
+  }
+
+  function refreshOnlineUI() {
+    const over = gameOverByClock || game.game_over();
+    $('resignBtn').disabled = !online.ready || over || moveSnapshots.length <= 1;
+    $('rematchBtn').disabled = !online.ready || !over || online.iWantRematch;
+    $('rematchBtn').textContent = online.theyWantRematch ? 'Accept Rematch' : 'Rematch';
+    updateStatus();
+    updateHistoryUI();
+    renderClocks();
+    requestRender();
+  }
+
+  function startRematchIfAgreed() {
+    if (!online.host || !online.iWantRematch || !online.theyWantRematch) return;
+    const next = online.color === 'w' ? 'b' : 'w';
+    online.gameNo++;
+    clearBoardState();
+    setColor(next);
+    sendState();
+    markConnected();
+  }
+
+  function onMessage(msg) {
+    if (!msg || typeof msg !== 'object') return;
+    lastHeard = Date.now();
+
+    if (msg.type === 'hello' && online.host) {
+      // Recover a move or result that got lost while the connection was down
+      if (msg.gameNo === online.gameNo && Array.isArray(msg.moves)) {
+        const mine = moveList();
+        const extra = msg.moves[mine.length];
+        const samePrefix = mine.every((m, i) => msg.moves[i] && m.from === msg.moves[i].from && m.to === msg.moves[i].to);
+        if (samePrefix && extra && msg.moves.length === mine.length + 1 && game.turn() !== online.color) {
+          performAnimatedMove(extra.from, extra.to, extra.promotion, true, false, true);
+        }
+        applyOver(msg.over);
+      }
+      sendState();
+      markConnected();
+    } else if (msg.type === 'state' && !online.host) {
+      loadState(msg);
+      markConnected();
+    } else if (msg.type === 'full') {
+      online.full = true;
+      setOnlineStatus('THIS GAME ALREADY HAS TWO PLAYERS');
+    } else if (!online.ready || (msg.gameNo !== undefined && msg.gameNo !== online.gameNo)) {
+      return;
+    } else if (msg.type === 'move') {
+      if (game.turn() === online.color || msg.ply !== moveSnapshots.length) return;
+      tickClocks(performance.now());
+      const moverColor = game.turn();
+      performAnimatedMove(msg.from, msg.to, msg.promotion, true, false, true);
+      if (moveSnapshots.length === msg.ply + 1 && Number.isFinite(msg.time)) {
+        if (moverColor === 'w') whiteTimeMs = msg.time; else blackTimeMs = msg.time;
+      }
+      tryExecuteQueuedPremoves();
+      refreshOnlineUI();
+    } else if (msg.type === 'over') {
+      if (msg.over && msg.over.loser !== online.color) applyOver(msg.over);
+      refreshOnlineUI();
+    } else if (msg.type === 'rematch') {
+      online.theyWantRematch = true;
+      refreshOnlineUI();
+      startRematchIfAgreed();
+    }
+  }
+
+  function wireConnection(c) {
+    c.on('data', d => {
+      if (c === conn) return onMessage(d);
+      // A new incoming connection must identify itself before it can take the seat
+      if (!online.host || !d || d.type !== 'hello') return;
+      const seatFree = !online.guestToken || online.guestToken === d.token;
+      if (!seatFree) { c.send({ type: 'full' }); return; }
+      online.guestToken = d.token;
+      const old = conn;
+      conn = c;
+      if (old) old.close();
+      onMessage(d);
+    });
+    c.on('close', () => { if (c === conn) markDisconnected(); });
+    c.on('error', () => { if (c === conn) markDisconnected(); });
+  }
+
+  function connectToHost() {
+    if (!peer || peer.destroyed || peer.disconnected || online.full) return;
+    if (conn) conn.close();
+    const c = peer.connect(roomParam, { reliable: true, serialization: 'json' });
+    conn = c;
+    lastHeard = Date.now();
+    wireConnection(c);
+    c.on('open', () => {
+      lastHeard = Date.now();
+      c.send({ type: 'hello', token: myToken, gameNo: online.gameNo, moves: moveList(), over: overState() });
+    });
+  }
+
+  function enterOnlineMode(isHost) {
+    cancelAI();
+    online.active = true;
+    online.host = isHost;
+    startupSideChosen = true;
+    startSideModal.classList.remove('open');
+    $('onlineBox').style.display = 'flex';
+    $('onlineStartBtn').style.display = 'none';
+    $('onlineLink').parentElement.style.display = isHost ? '' : 'none';
+    [sideSelect, timeControlSelect, skillSlider, depthSlider, newGameBtn, undoBtn].forEach(el => { el.disabled = true; });
+    tabButtons.forEach(b => { b.disabled = b.dataset.tab !== 'play'; });
+  }
+
+  function startOnline() {
+    if (typeof Peer === 'undefined') {
+      alert('Online library did not load. Check your internet or ad blocker and reload.');
+      return;
+    }
+    const isHost = !roomParam;
+    if (isHost) {
+      document.querySelector('[data-tab="play"]').click();
+      const pick = $('onlineColorSelect').value;
+      enterOnlineMode(true);
+      clearBoardState();
+      setColor(pick === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : pick);
+    } else {
+      enterOnlineMode(false);
+    }
+    setOnlineStatus('CONNECTING...');
+    refreshOnlineUI();
+
+    peer = isHost ? new Peer('chessbit-' + randomId()) : new Peer();
+
+    peer.on('open', id => {
+      if (isHost) {
+        const url = new URL(location.href);
+        url.search = '?room=' + id;
+        url.hash = '';
+        $('onlineLink').value = url.href;
+        if (!online.ready) {
+          setOnlineStatus(location.protocol === 'file:'
+            ? 'UPLOAD TO GITHUB FIRST: THIS LINK ONLY WORKS ON YOUR PC'
+            : 'SEND THE LINK TO YOUR FRIEND. KEEP THIS TAB OPEN');
+        }
+      } else if (!online.ready) {
+        connectToHost();
+      }
+    });
+    peer.on('connection', c => { if (isHost) wireConnection(c); });
+    peer.on('disconnected', () => setTimeout(() => { if (!peer.destroyed && peer.disconnected) peer.reconnect(); }, 2000));
+    peer.on('error', err => {
+      if (err.type === 'peer-unavailable') setOnlineStatus('HOST NOT FOUND. THEIR TAB MUST BE OPEN. RETRYING...');
+      else if (!online.ready) setOnlineStatus('CONNECTION ERROR: ' + String(err.type).toUpperCase());
+    });
+
+    // Heartbeat, retry, and clock flag (also runs when the tab is in the background)
+    setInterval(() => {
+      send({ type: 'ping' });
+      if (online.ready) {
+        tickClocks(performance.now());
+        refreshButtonsOnly();
+        if (Date.now() - lastHeard > 10000) markDisconnected();
+      }
+      if (!isHost && !online.ready && Date.now() - lastHeard > 6000) connectToHost();
+    }, 1000);
+  }
+
+  function refreshButtonsOnly() {
+    const over = gameOverByClock || game.game_over();
+    $('resignBtn').disabled = !online.ready || over || moveSnapshots.length <= 1;
+    $('rematchBtn').disabled = !online.ready || !over || online.iWantRematch;
+  }
+
+  $('onlineStartBtn').addEventListener('click', () => { ensureAudio(); startOnline(); });
+  $('pickOnlineBtn').addEventListener('click', () => { ensureAudio(); startOnline(); });
+  $('copyLinkBtn').addEventListener('click', async () => {
+    const input = $('onlineLink');
+    if (!input.value) return;
+    try { await navigator.clipboard.writeText(input.value); }
+    catch (_) { input.select(); document.execCommand('copy'); }
+    $('copyLinkBtn').textContent = 'Copied!';
+    setTimeout(() => { $('copyLinkBtn').textContent = 'Copy'; }, 1500);
+  });
+  $('resignBtn').addEventListener('click', () => {
+    if (!confirm('Resign this game?')) return;
+    const over = { loser: online.color, resigned: true };
+    applyOver(over);
+    send({ type: 'over', gameNo: online.gameNo, over });
+    refreshOnlineUI();
+  });
+  $('rematchBtn').addEventListener('click', () => {
+    online.iWantRematch = true;
+    send({ type: 'rematch', gameNo: online.gameNo });
+    refreshOnlineUI();
+    startRematchIfAgreed();
+  });
+  $('leaveBtn').addEventListener('click', () => {
+    if (peer) peer.destroy();
+    location.href = location.pathname;
+  });
+
   // Boot
   persistThemeSelection();
   syncPieceSetRenderMode();
@@ -3062,6 +3434,7 @@
   updateHistoryUI();
   drawPreviewBoard();
   requestRender();
+  if (roomParam) startOnline();
 })();
 </script>
 </body>
