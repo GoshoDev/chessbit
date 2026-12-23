@@ -160,8 +160,8 @@
     left: -18px;
     top: 50%;
     transform: translateY(-50%);
-    width: 32px;
-    height: 54px;
+    width: 34px;
+    height: 58px;
     padding: 0;
     display: flex;
     align-items: center;
@@ -184,26 +184,13 @@
     transform: translateY(-50%) translate(1px, 1px);
   }
 
-  .focus-edge-btn img {
+  .focus-edge-btn img,
+  .focus-edge-btn svg {
     width: 18px;
     height: 18px;
     image-rendering: pixelated;
     image-rendering: crisp-edges;
     display: block;
-  }
-
-  body.focus-mode .focus-edge-btn {
-    position: fixed;
-    left: 8px;
-    top: 50%;
-    transform: translateY(-50%) scaleX(-1);
-    z-index: 60;
-    background: var(--accent);
-    color: #111111;
-  }
-
-  body.focus-mode .focus-edge-btn:active:not(:disabled) {
-    transform: translateY(-50%) scaleX(-1) translate(1px, 1px);
   }
 
   h1 {
@@ -807,6 +794,34 @@
       justify-items: center;
     }
   }
+
+  body.focus-mode .focus-edge-btn {
+    display: flex !important;
+    position: fixed !important;
+    top: 50% !important;
+    right: 12px !important;
+    left: auto !important;
+    bottom: auto !important;
+    transform: translateY(-50%) !important;
+    z-index: 9999 !important;
+    width: 36px;
+    height: 60px;
+    background: var(--accent);
+    color: #111111;
+    border: 3px solid var(--border-dark);
+  }
+
+  body.focus-mode .focus-edge-btn img,
+  body.focus-mode .focus-edge-btn svg {
+    display: block !important;
+    width: 18px;
+    height: 18px;
+    transform: scaleX(-1);
+  }
+
+  body.focus-mode .focus-edge-btn:active:not(:disabled) {
+    transform: translateY(-50%) translate(1px, 1px) !important;
+  }
 </style>
 </head>
 <body class="piece-set-pixel">
@@ -850,7 +865,7 @@
 
   <div class="sidebar pixel-box">
     <button id="focusBtn" class="focus-edge-btn" type="button" title="Toggle Focus Mode (F)" aria-label="Toggle Focus Mode (F)">
-      <img id="focusArrowIcon" src="icons/arrow.png" alt="" onload="this.nextElementSibling.style.display='none'" onerror="this.style.display='none'">
+      <img id="focusArrowIcon" src="icons/arrow.png" alt="">
       <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
         <path d="M10 2L4 8l6 6V2z"/>
       </svg>
@@ -875,7 +890,6 @@
 
     <div class="status-box" id="statusText">WHITE TO MOVE</div>
 
-    <!-- Online Session Banner -->
     <div id="onlineBanner" class="online-pill">
       <span id="onlineBannerText">ROOM: ----</span>
       <div style="display: flex; gap: 6px;">
@@ -884,7 +898,6 @@
       </div>
     </div>
 
-    <!-- TAB 1: PLAY -->
     <div id="tab-play" class="tab-panel active">
       <div class="control-group">
         <label for="timeControlSelect">TIME CONTROL</label>
@@ -937,7 +950,6 @@
         <button id="resignOnlineBtn" class="secondary" style="grid-column: 1 / -1;">Resign</button>
       </div>
 
-      <!-- Move Navigation Bar -->
       <div class="nav-strip">
         <button id="firstMoveBtn" class="nav-btn" title="Start Position">|&lt;</button>
         <button id="prevMoveBtn" class="nav-btn" title="Previous Move">&lt;</button>
@@ -954,7 +966,6 @@
       <div class="hint-text">DRAG/TAP: MOVE &bull; PREMOVE &bull; R-CLICK: ARROWS &bull; F: FOCUS</div>
     </div>
 
-    <!-- TAB 2: BOARD EDITOR -->
     <div id="tab-editor" class="tab-panel">
       <div class="control-group">
         <label>BRUSH (TAP OR DRAG ON BOARD)</label>
@@ -988,7 +999,6 @@
       <div class="hint-text">TAP/L-DRAG: PLACE &bull; R-CLICK: ERASE</div>
     </div>
 
-    <!-- TAB 3: CHECKMATE PUZZLES -->
     <div id="tab-puzzles" class="tab-panel">
       <div class="control-group">
         <label for="puzzleSelect">ENDGAME &amp; TACTICS DRILL</label>
@@ -1020,7 +1030,6 @@
   </div>
 </div>
 
-<!-- Board, Piece & Sound Customizer Modal -->
 <div id="customizerBackdrop" class="customizer-backdrop" role="dialog" aria-modal="true" aria-label="Board, Piece and Sound Customizer">
   <div class="customizer-modal pixel-box">
     <div class="customizer-header">
@@ -1059,7 +1068,6 @@
   </div>
 </div>
 
-<!-- Online 1v1 Lobby Modal -->
 <div id="onlineLobbyBackdrop" class="customizer-backdrop" role="dialog" aria-modal="true" aria-label="Online 1v1 Lobby">
   <div class="lobby-modal pixel-box">
     <div class="customizer-header">
@@ -1125,9 +1133,6 @@
   const previewCanvas = document.getElementById('previewCanvas');
   const previewCtx = previewCanvas.getContext('2d');
 
-  // ==========================================
-  // PIECE SCREEN-PIXEL OFFSETS (EDIT HERE)
-  // ==========================================
   const PIECE_SCREEN_OFFSETS = {
     p: { x: -1, y: 0 },
     n: { x: -1, y: 0 },
@@ -1172,6 +1177,7 @@
   const undoBtn = document.getElementById('undoBtn');
   const flipBtn = document.getElementById('flipBtn');
   const focusBtn = document.getElementById('focusBtn');
+  const focusArrowIcon = document.getElementById('focusArrowIcon');
   const soundToggleBtn = document.getElementById('soundToggleBtn');
   const moveHistoryEl = document.getElementById('moveHistory');
   const engineStatusEl = document.getElementById('engineStatus');
@@ -1271,7 +1277,10 @@
     resignedBy: null,
     peer: null,
     conn: null,
-    inviteUrl: ''
+    inviteUrl: '',
+    retryTimer: null,
+    heartbeatTimer: null,
+    retryCount: 0
   };
 
   let lobbyHostChoice = 'w';
@@ -1443,7 +1452,6 @@
     requestRender();
   }
 
-  // CLOCK
   function parseTimeControl(val) {
     if (val === 'unlimited') return { enabled: false, baseMs: 0, incMs: 0 };
     const [mins, inc] = val.split('+').map(Number);
@@ -1522,7 +1530,6 @@
     renderClocks();
   }
 
-  // AUDIO
   const AudioCtx = window.AudioContext || window.webkitAudioContext;
   let audioCtx = null;
   let lastSoundPlayedAt = {};
@@ -1653,7 +1660,6 @@
     else playChessSound('move');
   }
 
-  // ASSETS
   const assetList = { badges: { winner: 'icons/winner.png', loser: 'icons/loser.png' } };
   const loadedBoards = {};
   const loadedPieceImgs = { pixel: {}, set2: {} };
@@ -1662,7 +1668,21 @@
   const loadedBadges = {};
   const badgeLoadedStatus = {};
 
+  function syncFocusArrowIcon() {
+    if (!focusArrowIcon) return;
+    const svg = focusBtn ? focusBtn.querySelector('svg') : null;
+    const hasImg = focusArrowIcon.complete && focusArrowIcon.naturalWidth > 0;
+    focusArrowIcon.style.display = hasImg ? 'block' : 'none';
+    if (svg) svg.style.display = hasImg ? 'none' : 'block';
+  }
+
+  if (focusArrowIcon) {
+    focusArrowIcon.addEventListener('load', syncFocusArrowIcon);
+    focusArrowIcon.addEventListener('error', syncFocusArrowIcon);
+  }
+
   function loadAssets() {
+    syncFocusArrowIcon();
     BOARD_OPTIONS.forEach(({ board }) => {
       const img = new Image();
       img.onload = () => { drawPreviewBoard(); requestRender(); };
@@ -1770,7 +1790,22 @@
     buildEditorPalette(); drawPreviewBoard(); playChessSound('uiclick', { volumeScale: 0.8 }); requestRender();
   });
 
-  // ONLINE 1V1
+  // ONLINE 1V1 (FIXED AUTO-JOIN, MODAL CLOSE, RETRY & HEARTBEAT)
+  const PEER_CONFIG = {
+    config: {
+      iceServers: [
+        { urls: 'stun:stun.l.google.com:19302' },
+        { urls: 'stun:stun1.l.google.com:19302' },
+        { urls: 'stun:global.stun.twilio.com:3478' }
+      ]
+    }
+  };
+
+  function clearOnlineTimers() {
+    if (onlineState.retryTimer) { clearTimeout(onlineState.retryTimer); onlineState.retryTimer = null; }
+    if (onlineState.heartbeatTimer) { clearInterval(onlineState.heartbeatTimer); onlineState.heartbeatTimer = null; }
+  }
+
   function generateRoomCode() {
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
     let out = '';
@@ -1810,16 +1845,17 @@
     depthControlGroup.style.display = isOnline ? 'none' : 'flex';
     if (isOnline) {
       const sideLabel = onlineState.mySide === 'w' ? 'WHITE' : 'BLACK';
-      const connLabel = onlineState.connected ? 'CONNECTED' : 'WAITING';
+      const connLabel = onlineState.connected ? 'CONNECTED' : 'CONNECTING';
       onlineBannerText.textContent = `ROOM ${onlineState.roomCode} (${sideLabel}) • ${connLabel}`;
       sideSelect.value = 'online';
     }
   }
 
   function destroyOnlinePeer() {
+    clearOnlineTimers();
     if (onlineState.conn) { try { onlineState.conn.close(); } catch (_) {} onlineState.conn = null; }
     if (onlineState.peer) { try { onlineState.peer.destroy(); } catch (_) {} onlineState.peer = null; }
-    onlineState.active = false; onlineState.connected = false; onlineState.resignedBy = null;
+    onlineState.active = false; onlineState.connected = false; onlineState.resignedBy = null; onlineState.retryCount = 0;
     syncOnlineModeUI();
   }
 
@@ -1828,10 +1864,23 @@
     try { onlineState.conn.send(payload); } catch (_) {}
   }
 
+  function startOnlineHeartbeat() {
+    if (onlineState.heartbeatTimer) clearInterval(onlineState.heartbeatTimer);
+    onlineState.heartbeatTimer = setInterval(() => {
+      if (!onlineState.active) return;
+      if (onlineState.conn && onlineState.conn.open) {
+        if (!onlineState.connected) sendOnlinePacket({ type: 'hello' });
+        else sendOnlinePacket({ type: 'ping' });
+      }
+    }, 2000);
+  }
+
   function handleOnlinePacket(data) {
     if (!data || typeof data !== 'object') return;
+    if (data.type === 'ping') return;
     if (data.type === 'hello') {
       onlineState.connected = true;
+      if (onlineState.retryTimer) { clearTimeout(onlineState.retryTimer); onlineState.retryTimer = null; }
       lobbyStatusBox.textContent = 'OPPONENT CONNECTED!';
       onlineLobbyBackdrop.classList.remove('open');
       startSideModal.classList.remove('open');
@@ -1846,6 +1895,7 @@
       syncOnlineModeUI(); updateStatus(); renderClocks(); requestRender();
     } else if (data.type === 'sync_state') {
       onlineState.connected = true;
+      if (onlineState.retryTimer) { clearTimeout(onlineState.retryTimer); onlineState.retryTimer = null; }
       onlineLobbyBackdrop.classList.remove('open');
       startSideModal.classList.remove('open');
       if (data.tc && timeControlSelect.querySelector(`option[value="${data.tc}"]`)) { timeControlSelect.value = data.tc; onlineState.timeControl = data.tc; }
@@ -1880,10 +1930,40 @@
 
   function bindOnlineConnection(conn) {
     onlineState.conn = conn;
-    conn.on('open', () => { onlineState.connected = true; sendOnlinePacket({ type: 'hello' }); syncOnlineModeUI(); updateStatus(); renderClocks(); requestRender(); });
+    conn.on('open', () => {
+      onlineState.connected = true;
+      onlineLobbyBackdrop.classList.remove('open');
+      startSideModal.classList.remove('open');
+      sendOnlinePacket({ type: 'hello' });
+      startOnlineHeartbeat();
+      syncOnlineModeUI(); updateStatus(); renderClocks(); requestRender();
+    });
     conn.on('data', handleOnlinePacket);
-    conn.on('close', () => { onlineState.connected = false; syncOnlineModeUI(); updateStatus(); renderClocks(); requestRender(); });
-    conn.on('error', () => { onlineState.connected = false; syncOnlineModeUI(); updateStatus(); });
+    conn.on('close', () => {
+      onlineState.connected = false;
+      syncOnlineModeUI(); updateStatus(); renderClocks(); requestRender();
+      if (!onlineState.isHost && onlineState.active) scheduleJoinRetry();
+    });
+    conn.on('error', (err) => {
+      onlineState.connected = false;
+      statusText.classList.add('check');
+      statusText.textContent = `P2P ERR: ${err && err.type ? err.type : 'CONN FAILED'}`;
+      syncOnlineModeUI();
+      if (!onlineState.isHost && onlineState.active) scheduleJoinRetry();
+    });
+  }
+
+  function scheduleJoinRetry() {
+    if (onlineState.retryTimer || !onlineState.active || onlineState.isHost || onlineState.connected) return;
+    if (onlineState.retryCount >= 12) return;
+    onlineState.retryTimer = setTimeout(() => {
+      onlineState.retryTimer = null;
+      if (!onlineState.active || onlineState.isHost || onlineState.connected || !onlineState.peer || onlineState.peer.destroyed) return;
+      onlineState.retryCount++;
+      const hostPeerId = `chessbit-room-${onlineState.roomCode}-host`;
+      statusText.textContent = `RECONNECTING TO ${onlineState.roomCode} (${onlineState.retryCount})...`;
+      bindOnlineConnection(onlineState.peer.connect(hostPeerId, { reliable: true }));
+    }, 2500);
   }
 
   function startFreshOnlineBoard() {
@@ -1914,23 +1994,48 @@
     canvas.classList.remove('editor-mode');
     startFreshOnlineBoard();
 
+    // Always force-hide lobby & start modals when joining via invite link
+    if (!isHost) {
+      onlineLobbyBackdrop.classList.remove('open');
+      startSideModal.classList.remove('open');
+    }
+
     const hostPeerId = `chessbit-room-${cleanCode}-host`;
-    const peer = isHost ? new Peer(hostPeerId) : new Peer();
+    const peer = isHost ? new Peer(hostPeerId, PEER_CONFIG) : new Peer(PEER_CONFIG);
     onlineState.peer = peer;
 
     if (isHost) {
       lobbyInviteInput.value = onlineState.inviteUrl;
       lobbyShareSection.style.display = 'flex';
       lobbyStatusBox.textContent = 'CONNECTING TO SIGNAL SERVER...';
-      peer.on('open', () => { lobbyStatusBox.textContent = 'WAITING FOR OPPONENT TO JOIN...'; syncOnlineModeUI(); updateStatus(); });
+      peer.on('open', () => {
+        lobbyStatusBox.textContent = 'WAITING FOR OPPONENT TO JOIN...';
+        startOnlineHeartbeat();
+        syncOnlineModeUI(); updateStatus();
+      });
       peer.on('connection', bindOnlineConnection);
     } else {
-      statusText.textContent = `JOINING ROOM ${cleanCode}...`;
-      peer.on('open', () => bindOnlineConnection(peer.connect(hostPeerId, { reliable: true })));
+      statusText.textContent = `JOINING ROOM ${cleanCode} AS ${onlineState.mySide === 'w' ? 'WHITE' : 'BLACK'}...`;
+      peer.on('open', () => {
+        bindOnlineConnection(peer.connect(hostPeerId, { reliable: true }));
+      });
     }
+
+    peer.on('disconnected', () => {
+      if (!onlineState.active) return;
+      statusText.textContent = 'SIGNAL LOST - RECONNECTING...';
+      try { peer.reconnect(); } catch (_) {}
+    });
+
     peer.on('error', (err) => {
-      const msg = err && err.type === 'unavailable-id' ? 'ROOM CODE IN USE - TRY AGAIN' : 'ROOM NOT FOUND / OFFLINE';
-      lobbyStatusBox.textContent = msg; statusText.classList.add('check'); statusText.textContent = msg;
+      const errType = err && err.type ? err.type : 'unknown';
+      const msg = errType === 'unavailable-id'
+        ? 'ROOM CODE IN USE - TRY AGAIN'
+        : `P2P ${errType.toUpperCase()} - RETRYING...`;
+      lobbyStatusBox.textContent = msg;
+      statusText.classList.add('check');
+      statusText.textContent = msg;
+      if (!isHost && onlineState.active) scheduleJoinRetry();
     });
   }
 
@@ -1955,6 +2060,7 @@
     let code = raw, hostChoice = 'w', tc = lobbyTimeControlSelect.value;
     try { if (raw.includes('room=')) { const p = new URL(raw); code = p.searchParams.get('room') || raw; hostChoice = p.searchParams.get('host') || 'w'; tc = p.searchParams.get('tc') || tc; } } catch (_) {}
     onlineLobbyBackdrop.classList.remove('open');
+    startSideModal.classList.remove('open');
     startOnlineSession({ isHost: false, roomCode: code, hostChoice, tc });
   });
 
@@ -1976,7 +2082,6 @@
     playChessSound('lose'); updateStatus(); renderClocks(); requestRender();
   });
 
-  // STOCKFISH
   let stockfish = null, stockfishReady = false, pendingStockfishReqId = null;
   function cancelAI() {
     aiRequestId++; pendingStockfishReqId = null;
@@ -2061,7 +2166,6 @@
     return bestMove;
   }
 
-  // PREMOVES & MOVES
   function getPremoveSimulatedGame() {
     const sim = new Chess(game.fen()), humanSide = getActiveHumanSide();
     if (humanSide === 'none') return sim;
@@ -2132,7 +2236,6 @@
     }
   }
 
-  // RENDER
   let renderScheduled = false;
   function requestRender() { if (!renderScheduled) { renderScheduled = true; requestAnimationFrame(renderLoop); } }
   function renderLoop(now) {
@@ -2284,7 +2387,6 @@
   function coordsToSquare(col, row) { const file = flipped ? 7 - Math.max(0, Math.min(7, col)) : Math.max(0, Math.min(7, col)), rank = flipped ? 7 - Math.max(0, Math.min(7, row)) : Math.max(0, Math.min(7, row)); return String.fromCharCode(97 + file) + (8 - rank); }
   function getCanvasClientPos(clientX, clientY) { const rect = canvas.getBoundingClientRect(); return { x: (clientX - rect.left) * (canvas.width / rect.width), y: (clientY - rect.top) * (canvas.height / rect.height) }; }
 
-  // EDITOR & PUZZLES
   const palettePieces = [
     { color: 'w', type: 'k', label: 'WK' }, { color: 'w', type: 'q', label: 'WQ' }, { color: 'w', type: 'r', label: 'WR' }, { color: 'w', type: 'b', label: 'WB' }, { color: 'w', type: 'n', label: 'WN' }, { color: 'w', type: 'p', label: 'WP' },
     { color: 'b', type: 'k', label: 'BK' }, { color: 'b', type: 'q', label: 'BQ' }, { color: 'b', type: 'r', label: 'BR' }, { color: 'b', type: 'b', label: 'BB' }, { color: 'b', type: 'n', label: 'BN' }, { color: 'b', type: 'p', label: 'BP' }
@@ -2336,7 +2438,6 @@
     PUZZLES.forEach((p, idx) => { const opt = document.createElement('option'); opt.value = String(idx); opt.textContent = `${idx + 1}. ${p.name}`; puzzleSelect.appendChild(opt); });
   }
 
-  // POINTER INPUT
   canvas.addEventListener('contextmenu', e => e.preventDefault());
   canvas.addEventListener('pointerdown', (e) => {
     if (!startupSideChosen && activeTab === 'play') return;
@@ -2414,7 +2515,6 @@
     }
   });
 
-  // CONTROLS
   function chooseStartingSide(side) {
     ensureAudio(); playChessSound('uiclick', { volumeScale: 0.75 });
     const resolvedSide = side === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : side;
@@ -2432,6 +2532,7 @@
     document.body.classList.toggle('focus-mode', focusMode);
     focusBtn.title = focusMode ? 'Exit Focus Mode (F)' : 'Toggle Focus Mode (F)';
     focusBtn.setAttribute('aria-label', focusBtn.title);
+    syncFocusArrowIcon();
     playChessSound('uiclick', { volumeScale: 0.7 });
     requestRender();
   }
@@ -2465,7 +2566,7 @@
     if (gameOverByClock) { statusText.classList.add('check'); statusText.textContent = `TIME OUT! ${game.turn() === 'w' ? 'BLACK' : 'WHITE'} WINS`; return; }
     if (game.in_checkmate()) { statusText.classList.add('check'); const winner = game.turn() === 'w' ? 'BLACK' : 'WHITE'; statusText.textContent = activeTab === 'puzzles' ? `PUZZLE SOLVED! ${winner} MATES` : `CHECKMATE! ${winner} WINS`; }
     else if (game.in_draw()) statusText.textContent = 'GAME DRAWN';
-    else if (onlineState.active && !onlineState.connected) statusText.textContent = `WAITING FOR OPPONENT (${onlineState.roomCode})...`;
+    else if (onlineState.active && !onlineState.connected) statusText.textContent = `CONNECTING TO ${onlineState.roomCode}...`;
     else if (isViewingHistory()) statusText.textContent = `REVIEWING MOVE ${viewIndex}/${moveSnapshots.length - 1}`;
     else if (premoves.length > 0) statusText.textContent = `${turnName} TO MOVE (${premoves.length} PREMOVE)`;
     else if (game.in_check()) { statusText.classList.add('check'); statusText.textContent = `${turnName} IN CHECK!`; }
@@ -2569,6 +2670,8 @@
   function checkInviteUrlOnBoot() {
     const params = new URLSearchParams(window.location.search), roomParam = params.get('room');
     if (!roomParam) return;
+    onlineLobbyBackdrop.classList.remove('open');
+    startSideModal.classList.remove('open');
     startOnlineSession({ isHost: false, roomCode: roomParam, hostChoice: params.get('host') || 'w', tc: params.get('tc') || '10+0' });
   }
 
