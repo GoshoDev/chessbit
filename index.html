@@ -847,7 +847,7 @@
   #promoModal .promo-btn img.promo-circle {
     width: 100%;
     height: 100%;
-    image-rendering: auto;
+    image-rendering: pixelated;
   }
 
   #promoModal .promo-btn img.promo-piece { width: 82%; height: 82%; }
@@ -913,7 +913,7 @@
             <button id="pickBlackBtn" class="secondary">BLACK</button>
             <button id="pickRandomBtn" class="secondary">RANDOM</button>
           </div>
-          <button id="pickLocalBtn" class="secondary">2 PLAYERS (SAME PC)</button>
+          <button id="pickLocalBtn" class="secondary">2 PLAYERS (LOCAL)</button>
           <button id="pickOnlineBtn">PLAY A FRIEND ONLINE</button>
         </div>
       </div>
@@ -1937,7 +1937,8 @@
   const assetList = {
     badges: {
       winner: 'icons/winner.png',
-      loser: 'icons/loser.png'
+      loser: 'icons/loser.png',
+      stalemate: 'icons/stalemate.png'
     }
   };
 
@@ -2568,6 +2569,7 @@
   function drawKingOutcomeBadges(viewGame, sqSize) {
     let winnerColor = null;
     let loserColor = null;
+    const stalemate = viewGame.in_stalemate();
     if (viewGame.in_checkmate()) {
       loserColor = viewGame.turn();
       winnerColor = loserColor === 'w' ? 'b' : 'w';
@@ -2575,7 +2577,7 @@
       loserColor = resignedColor || game.turn();
       winnerColor = loserColor === 'w' ? 'b' : 'w';
     }
-    if (!winnerColor || !loserColor) return;
+    if (!stalemate && (!winnerColor || !loserColor)) return;
 
     const board = viewGame.board();
     let whiteKingPos = null;
@@ -2590,6 +2592,10 @@
         }
       }
     }
+    if (stalemate) {
+      [whiteKingPos, blackKingPos].forEach(pos => { if (pos) drawKingCornerBadge('stalemate', pos.col, pos.row, sqSize); });
+      return;
+    }
     const winnerPos = winnerColor === 'w' ? whiteKingPos : blackKingPos;
     const loserPos = loserColor === 'w' ? whiteKingPos : blackKingPos;
     if (winnerPos) drawKingCornerBadge('winner', winnerPos.col, winnerPos.row, sqSize);
@@ -2601,7 +2607,7 @@
     const bx = Math.max(4, Math.min(1024 - badgeSize - 4, col * sqSize + sqSize - badgeSize * 0.78));
     const by = Math.max(4, Math.min(1024 - badgeSize - 4, row * sqSize - badgeSize * 0.22));
 
-    if (badgeLoadedStatus[type]) {
+    if (getActivePieceSet() === 'pixel' && badgeLoadedStatus[type]) {
       const img = loadedBadges[type];
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(img, 0, 0, img.naturalWidth || 64, img.naturalHeight || 64, bx, by, badgeSize, badgeSize);
@@ -2611,16 +2617,11 @@
       ctx.save();
       ctx.beginPath();
       ctx.arc(cx, cy, badgeSize / 2, 0, Math.PI * 2);
-      ctx.fillStyle = type === 'winner' ? '#6cc04a' : '#e03c31';
+      ctx.fillStyle = { winner: '#6cc04a', loser: '#e03c31', stalemate: '#9a9a9a' }[type];
       ctx.fill();
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 4;
       ctx.strokeStyle = '#ffffff';
       ctx.stroke();
-      ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 22px monospace';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(type === 'winner' ? 'W' : '#', cx, cy + 1);
       ctx.restore();
     }
   }
@@ -3204,7 +3205,8 @@
       circle.alt = '';
       circle.onerror = () => { circle.remove(); btn.classList.add('no-circle'); };
       circle.src = 'icons/circle.png';
-      btn.appendChild(circle);
+      if (setKey === 'pixel') btn.appendChild(circle);
+      else btn.classList.add('no-circle'); // smooth circle for the other sets
 
       const key = color + type;
       if (pieceLoadedStatus[setKey][key]) {
