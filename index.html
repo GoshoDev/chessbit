@@ -891,6 +891,39 @@
     font-size: 16px; /* 16px stops phones zooming in when you tap it */
     user-select: text;
   }
+
+  .start-step {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .start-step[hidden], .control-group[hidden] { display: none; }
+
+  .start-step:not([hidden]):not(#botOptions) { animation: step-in 0.22s ease-out; }
+
+  @keyframes step-in {
+    from { opacity: 0; transform: translateX(30px); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+
+  .start-title { font-size: 10px; color: #ffffff; }
+
+  #startSideModal .side-picker-box {
+    width: min(92%, 400px);
+    min-width: 0;
+    max-height: 96%;
+    overflow-y: auto;
+    overflow-x: hidden;
+  }
+
+  #startStepSetup .control-group { text-align: left; }
+  #startStepSetup .sound-mode-btn:hover:not(.active) { background: var(--btn-hover); }
+
+  @media (max-width: 900px) {
+    #startSideModal .side-picker-box { padding: 10px; width: 96%; }
+    #startStepSetup, #startStepSetup .start-step { gap: 8px; }
+  }
 </style>
 </head>
 <body class="piece-set-pixel">
@@ -907,14 +940,68 @@
       <div id="promoModal" class="promo-overlay" role="dialog" aria-label="Choose promotion piece"></div>
       <div id="startSideModal" class="modal-overlay open">
         <div class="modal-box side-picker-box">
-          <div style="font-size: 10px; color: #ffffff;">CHOOSE SIDE</div>
-          <div class="btn-row-3">
-            <button id="pickWhiteBtn">WHITE</button>
-            <button id="pickBlackBtn" class="secondary">BLACK</button>
-            <button id="pickRandomBtn" class="secondary">RANDOM</button>
+          <div id="startStepMode" class="start-step">
+            <div class="start-title">NEW GAME</div>
+            <button id="pickBotBtn" type="button">PLAY BOT</button>
+            <button id="pickLocalBtn" type="button" class="secondary">2 PLAYERS (SAME PC)</button>
+            <button id="pickOnlineBtn" type="button">PLAY A FRIEND ONLINE</button>
           </div>
-          <button id="pickLocalBtn" class="secondary">2 PLAYERS (LOCAL)</button>
-          <button id="pickOnlineBtn">PLAY A FRIEND ONLINE</button>
+
+          <div id="startStepSetup" class="start-step" hidden>
+            <div class="start-title" id="setupTitle">PLAY BOT</div>
+      <div class="control-group">
+        <label for="timeControlSelect">TIME CONTROL</label>
+        <select id="timeControlSelect">
+          <option value="unlimited">Unlimited (No Clock)</option>
+          <option value="1+0">Bullet (1+0)</option>
+          <option value="2+1">Bullet (2+1)</option>
+          <option value="3+0">Blitz (3+0)</option>
+          <option value="3+2">Blitz (3+2)</option>
+          <option value="5+0">Blitz (5+0)</option>
+          <option value="5+3">Blitz (5+3)</option>
+          <option value="10+0" selected>Rapid (10+0)</option>
+          <option value="15+10">Rapid (15+10)</option>
+          <option value="30+0">Classical (30+0)</option>
+          <option value="45+15">Classical (45+15)</option>
+        </select>
+      </div>
+      <div class="control-group" hidden>
+        <label for="sideSelect">PLAY AS</label>
+        <select id="sideSelect">
+          <option value="w">White vs AI</option>
+          <option value="b">Black vs AI</option>
+          <option value="none">2 Players (Local)</option>
+        </select>
+      </div>
+            <div id="botOptions" class="start-step">
+              <div class="control-group">
+                <label>PLAY AS</label>
+                <div class="btn-row-3">
+                  <button type="button" class="sound-mode-btn" data-botside="w">WHITE</button>
+                  <button type="button" class="sound-mode-btn" data-botside="b">BLACK</button>
+                  <button type="button" class="sound-mode-btn" data-botside="random">RANDOM</button>
+                </div>
+              </div>
+      <div class="control-group">
+        <label for="skillSlider">
+          <span>STOCKFISH SKILL</span>
+          <span id="skillValue">10 (CLUB)</span>
+        </label>
+        <input type="range" id="skillSlider" min="0" max="20" value="10">
+      </div>
+      <div class="control-group">
+        <label for="depthSlider">
+          <span>SEARCH DEPTH</span>
+          <span id="depthValue">DEPTH 8</span>
+        </label>
+        <input type="range" id="depthSlider" min="1" max="15" value="8">
+      </div>
+            </div>
+            <div class="btn-row">
+              <button id="setupBackBtn" type="button" class="secondary">BACK</button>
+              <button id="startGameBtn" type="button">START</button>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -969,48 +1056,6 @@
           <button id="leaveBtn" class="secondary" type="button">Leave</button>
         </div>
       </div>
-      <div class="control-group">
-        <label for="timeControlSelect">TIME CONTROL</label>
-        <select id="timeControlSelect">
-          <option value="unlimited">Unlimited (No Clock)</option>
-          <option value="1+0">Bullet (1+0)</option>
-          <option value="2+1">Bullet (2+1)</option>
-          <option value="3+0">Blitz (3+0)</option>
-          <option value="3+2">Blitz (3+2)</option>
-          <option value="5+0">Blitz (5+0)</option>
-          <option value="5+3">Blitz (5+3)</option>
-          <option value="10+0" selected>Rapid (10+0)</option>
-          <option value="15+10">Rapid (15+10)</option>
-          <option value="30+0">Classical (30+0)</option>
-          <option value="45+15">Classical (45+15)</option>
-        </select>
-      </div>
-
-      <div class="control-group">
-        <label for="sideSelect">PLAY AS</label>
-        <select id="sideSelect">
-          <option value="w">White vs AI</option>
-          <option value="b">Black vs AI</option>
-          <option value="none">2 Players (Local)</option>
-        </select>
-      </div>
-
-      <div class="control-group">
-        <label for="skillSlider">
-          <span>STOCKFISH SKILL</span>
-          <span id="skillValue">10 (CLUB)</span>
-        </label>
-        <input type="range" id="skillSlider" min="0" max="20" value="10">
-      </div>
-
-      <div class="control-group">
-        <label for="depthSlider">
-          <span>SEARCH DEPTH</span>
-          <span id="depthValue">DEPTH 8</span>
-        </label>
-        <input type="range" id="depthSlider" min="1" max="15" value="8">
-      </div>
-
       <div class="btn-row">
         <button id="newGameBtn">New Game</button>
         <button id="undoBtn" class="secondary">Undo</button>
@@ -1259,9 +1304,6 @@
   const engineStatusEl = document.getElementById('engineStatus');
   const promoModal = document.getElementById('promoModal');
   const startSideModal = document.getElementById('startSideModal');
-  const pickWhiteBtn = document.getElementById('pickWhiteBtn');
-  const pickBlackBtn = document.getElementById('pickBlackBtn');
-  const pickRandomBtn = document.getElementById('pickRandomBtn');
   const pickLocalBtn = document.getElementById('pickLocalBtn');
 
   // Clocks
@@ -3153,10 +3195,42 @@
     askAIForMove();
   }
 
-  pickWhiteBtn.addEventListener('click', () => chooseStartingSide('w'));
-  pickBlackBtn.addEventListener('click', () => chooseStartingSide('b'));
-  pickRandomBtn.addEventListener('click', () => chooseStartingSide('random'));
-  pickLocalBtn.addEventListener('click', () => chooseStartingSide('none'));
+  // Start popup: step 1 picks the mode, step 2 asks for the settings
+  let setupVsBot = true;
+  let botSide = 'w';
+
+  function showStartStep(step) {
+    document.getElementById('startStepMode').hidden = step !== 'mode';
+    document.getElementById('startStepSetup').hidden = step !== 'setup';
+  }
+
+  function openSetup(vsBot) {
+    setupVsBot = vsBot;
+    document.getElementById('setupTitle').textContent = vsBot ? 'PLAY BOT' : '2 PLAYERS';
+    document.getElementById('botOptions').hidden = !vsBot;
+    ensureAudio();
+    playChessSound('uiclick', { volumeScale: 0.75 });
+    showStartStep('setup');
+  }
+
+  function syncBotSide() {
+    document.querySelectorAll('[data-botside]').forEach(b => b.classList.toggle('active', b.dataset.botside === botSide));
+  }
+
+  document.querySelectorAll('[data-botside]').forEach(b => b.addEventListener('click', () => {
+    botSide = b.dataset.botside;
+    syncBotSide();
+    playChessSound('uiclick', { volumeScale: 0.75 });
+  }));
+  syncBotSide();
+
+  document.getElementById('pickBotBtn').addEventListener('click', () => openSetup(true));
+  pickLocalBtn.addEventListener('click', () => openSetup(false));
+  document.getElementById('setupBackBtn').addEventListener('click', () => {
+    playChessSound('uiclick', { volumeScale: 0.75 });
+    showStartStep('mode');
+  });
+  document.getElementById('startGameBtn').addEventListener('click', () => chooseStartingSide(setupVsBot ? botSide : 'none'));
 
   function toggleFocusMode(forceState) {
     focusMode = typeof forceState === 'boolean' ? forceState : !focusMode;
@@ -3521,6 +3595,7 @@
     highlights.clear();
     activeAnimations = [];
     startupSideChosen = false;
+    showStartStep('mode');
     startSideModal.classList.add('open');
     updateStatus();
     updateHistoryUI();
