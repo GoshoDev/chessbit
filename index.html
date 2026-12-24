@@ -913,7 +913,7 @@
             <button id="pickBlackBtn" class="secondary">BLACK</button>
             <button id="pickRandomBtn" class="secondary">RANDOM</button>
           </div>
-          <button id="pickLocalBtn" class="secondary">2 PLAYERS (LOCAL)</button>
+          <button id="pickLocalBtn" class="secondary">2 PLAYERS (SAME PC)</button>
           <button id="pickOnlineBtn">PLAY A FRIEND ONLINE</button>
         </div>
       </div>
@@ -1161,6 +1161,22 @@
         </div>
 
         <div class="control-group">
+          <label>LEGAL MOVE DOTS</label>
+          <div class="sound-mode-grid">
+            <button id="moveDotsOnBtn" class="sound-mode-btn" type="button">ON</button>
+            <button id="moveDotsOffBtn" class="sound-mode-btn" type="button">OFF</button>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <label>BOARD LETTERS AND NUMBERS</label>
+          <div class="sound-mode-grid">
+            <button id="coordsOnBtn" class="sound-mode-btn" type="button">ON</button>
+            <button id="coordsOffBtn" class="sound-mode-btn" type="button">OFF</button>
+          </div>
+        </div>
+
+        <div class="control-group">
           <label>SOUND EFFECTS</label>
           <div class="sound-mode-grid">
             <button id="soundMode8BitBtn" class="sound-mode-btn" type="button">8-BIT</button>
@@ -1208,7 +1224,9 @@
     board: 'chessbit_board_file_v1',
     pieces: 'chessbit_piece_set_v1',
     soundMode: 'chessbit_sound_mode_v1',
-    autoQueen: 'chessbit_auto_queen_v1'
+    autoQueen: 'chessbit_auto_queen_v1',
+    moveDots: 'chessbit_move_dots_v1',
+    coords: 'chessbit_coords_v1'
   };
 
   const DEFAULT_BOARD_FILE = 'backrounds/board.png';
@@ -1344,6 +1362,30 @@
       wb: 'pieces4/wB.png', wq: 'pieces4/wQ.png', wk: 'pieces4/wK.png',
       bp: 'pieces4/bP.png', br: 'pieces4/bR.png', bn: 'pieces4/bN.png',
       bb: 'pieces4/bB.png', bq: 'pieces4/bQ.png', bk: 'pieces4/bK.png'
+    },
+    set5: {
+      wp: 'pieces5/wP.png', wr: 'pieces5/wR.png', wn: 'pieces5/wN.png',
+      wb: 'pieces5/wB.png', wq: 'pieces5/wQ.png', wk: 'pieces5/wK.png',
+      bp: 'pieces5/bP.png', br: 'pieces5/bR.png', bn: 'pieces5/bN.png',
+      bb: 'pieces5/bB.png', bq: 'pieces5/bQ.png', bk: 'pieces5/bK.png'
+    },
+    set6: {
+      wp: 'pieces6/wP.png', wr: 'pieces6/wR.png', wn: 'pieces6/wN.png',
+      wb: 'pieces6/wB.png', wq: 'pieces6/wQ.png', wk: 'pieces6/wK.png',
+      bp: 'pieces6/bP.png', br: 'pieces6/bR.png', bn: 'pieces6/bN.png',
+      bb: 'pieces6/bB.png', bq: 'pieces6/bQ.png', bk: 'pieces6/bK.png'
+    },
+    set7: {
+      wp: 'pieces7/wP.png', wr: 'pieces7/wR.png', wn: 'pieces7/wN.png',
+      wb: 'pieces7/wB.png', wq: 'pieces7/wQ.png', wk: 'pieces7/wK.png',
+      bp: 'pieces7/bP.png', br: 'pieces7/bR.png', bn: 'pieces7/bN.png',
+      bb: 'pieces7/bB.png', bq: 'pieces7/bQ.png', bk: 'pieces7/bK.png'
+    },
+    set8: {
+      wp: 'pieces8/wP.png', wr: 'pieces8/wR.png', wn: 'pieces8/wN.png',
+      wb: 'pieces8/wB.png', wq: 'pieces8/wQ.png', wk: 'pieces8/wK.png',
+      bp: 'pieces8/bP.png', br: 'pieces8/bR.png', bn: 'pieces8/bN.png',
+      bb: 'pieces8/bB.png', bq: 'pieces8/bQ.png', bk: 'pieces8/bK.png'
     }
   };
 
@@ -1351,7 +1393,11 @@
     { key: 'pixel', icon: 'icons/P1.png', label: 'P1' },
     { key: 'set2',  icon: 'icons/P2.png', label: 'P2' },
     { key: 'set3',  icon: 'pieces3/wP.png', label: 'P3' },
-    { key: 'set4',  icon: 'pieces4/wP.png', label: 'P4' }
+    { key: 'set4',  icon: 'pieces4/wP.png', label: 'P4' },
+    { key: 'set5',  icon: 'pieces5/wP.png', label: 'P5' },
+    { key: 'set6',  icon: 'pieces6/wP.png', label: 'P6' },
+    { key: 'set7',  icon: 'pieces7/wP.png', label: 'P7' },
+    { key: 'set8',  icon: 'pieces8/wP.png', label: 'P8' }
   ];
 
   const BOARD_OPTIONS = [
@@ -1394,6 +1440,31 @@
   document.getElementById('autoQueenOnBtn').addEventListener('click', () => setAutoQueen(true));
   document.getElementById('autoQueenOffBtn').addEventListener('click', () => setAutoQueen(false));
   syncAutoQueenButtons();
+
+  // Both are on unless turned off
+  const boardToggles = {
+    moveDots: readStorage(STORAGE_KEYS.moveDots) !== 'off',
+    coords: readStorage(STORAGE_KEYS.coords) !== 'off'
+  };
+
+  function setBoardToggle(name, on) {
+    boardToggles[name] = on;
+    writeStorage(STORAGE_KEYS[name], on ? 'on' : 'off');
+    document.getElementById(name + 'OnBtn').classList.toggle('active', on);
+    document.getElementById(name + 'OffBtn').classList.toggle('active', !on);
+    requestRender();
+  }
+
+  Object.keys(boardToggles).forEach(name => {
+    [true, false].forEach(on => {
+      const btn = document.getElementById(name + (on ? 'OnBtn' : 'OffBtn'));
+      btn.classList.toggle('active', boardToggles[name] === on);
+      btn.addEventListener('click', () => {
+        setBoardToggle(name, on);
+        playChessSound('uiclick', { volumeScale: 0.85 });
+      });
+    });
+  });
 
   function persistThemeSelection() {
     const okBoard = writeStorage(STORAGE_KEYS.board, activeBoardFile);
@@ -1692,7 +1763,7 @@
     if (activeSoundVoices >= MAX_SOUND_VOICES && mappedType !== 'win' && mappedType !== 'lose' && mappedType !== 'draw') return;
 
     lastSoundPlayedAt[mappedType] = nowMs;
-    const CLICK_VOLUME = 0.4; // lower = quieter click
+    const CLICK_VOLUME = 0.6; // lower = quieter click
     const volumeScale = (options.volumeScale ?? 1.0) * (mappedType === 'uiclick' ? CLICK_VOLUME : 1);
 
     if (soundMode === 'wood' && WOOD_SOUND_FILES[mappedType]) {
@@ -1871,9 +1942,9 @@
   };
 
   const loadedBoards = {};
-  const loadedPieceImgs = { pixel: {}, set2: {}, set3: {}, set4: {} };
-  const pieceLoadedStatus = { pixel: {}, set2: {}, set3: {}, set4: {} };
-  const piecePreviewUrls = { pixel: {}, set2: {}, set3: {}, set4: {} };
+  const loadedPieceImgs = { pixel: {}, set2: {}, set3: {}, set4: {}, set5: {}, set6: {}, set7: {}, set8: {} };
+  const pieceLoadedStatus = { pixel: {}, set2: {}, set3: {}, set4: {}, set5: {}, set6: {}, set7: {}, set8: {} };
+  const piecePreviewUrls = { pixel: {}, set2: {}, set3: {}, set4: {}, set5: {}, set6: {}, set7: {}, set8: {} };
   const loadedBadges = {};
   const badgeLoadedStatus = {};
 
@@ -2077,6 +2148,8 @@
     activePieceSet = DEFAULT_PIECE_SET;
     soundMode = DEFAULT_SOUND_MODE;
     setAutoQueen(false);
+    setBoardToggle('moveDots', true);
+    setBoardToggle('coords', true);
     persistThemeSelection();
     syncPieceSetRenderMode();
     syncSoundModeButtons();
@@ -2442,19 +2515,20 @@
 
     drawKingOutcomeBadges(viewGame, sqSize);
 
-    legalMoves.forEach(move => {
+    (boardToggles.moveDots ? legalMoves : []).forEach(move => {
       const { col, row } = squareToCoords(move.to);
+      const onLight = (col + row) % 2 === 0;
       const cx = col * sqSize + sqSize / 2;
       const cy = row * sqSize + sqSize / 2;
       ctx.beginPath();
       if (move.captured) {
         ctx.arc(cx, cy, sqSize * 0.42, 0, Math.PI * 2);
         ctx.lineWidth = 10;
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
+        ctx.strokeStyle = onLight ? 'rgba(35, 35, 35, 0.6)' : 'rgba(255, 255, 255, 0.8)';
         ctx.stroke();
       } else {
         ctx.arc(cx, cy, sqSize * 0.16, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(220, 220, 220, 0.85)';
+        ctx.fillStyle = onLight ? 'rgba(35, 35, 35, 0.6)' : 'rgba(220, 220, 220, 0.85)';
         ctx.fill();
       }
     });
@@ -2552,6 +2626,7 @@
   }
 
   function drawCoords(sqSize) {
+    if (!boardToggles.coords) return;
     ctx.font = 'bold 18px monospace';
     for (let i = 0; i < 8; i++) {
       const fileChar = String.fromCharCode(97 + (flipped ? 7 - i : i));
