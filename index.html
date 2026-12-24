@@ -632,7 +632,7 @@
 
   .piece-swatch-grid {
     display: grid;
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(4, 1fr);
     gap: 8px;
   }
 
@@ -913,7 +913,7 @@
             <button id="pickBlackBtn" class="secondary">BLACK</button>
             <button id="pickRandomBtn" class="secondary">RANDOM</button>
           </div>
-          <button id="pickLocalBtn" class="secondary">2 PLAYERS (LOCAL)</button>
+          <button id="pickLocalBtn" class="secondary">2 PLAYERS (SAME PC)</button>
           <button id="pickOnlineBtn">PLAY A FRIEND ONLINE</button>
         </div>
       </div>
@@ -1332,12 +1332,26 @@
       wb: 'pieces2/wB.png', wq: 'pieces2/wQ.png', wk: 'pieces2/wK.png',
       bp: 'pieces2/bP.png', br: 'pieces2/bR.png', bn: 'pieces2/bN.png',
       bb: 'pieces2/bB.png', bq: 'pieces2/bQ.png', bk: 'pieces2/bK.png'
+    },
+    set3: {
+      wp: 'pieces3/wP.png', wr: 'pieces3/wR.png', wn: 'pieces3/wN.png',
+      wb: 'pieces3/wB.png', wq: 'pieces3/wQ.png', wk: 'pieces3/wK.png',
+      bp: 'pieces3/bP.png', br: 'pieces3/bR.png', bn: 'pieces3/bN.png',
+      bb: 'pieces3/bB.png', bq: 'pieces3/bQ.png', bk: 'pieces3/bK.png'
+    },
+    set4: {
+      wp: 'pieces4/wP.png', wr: 'pieces4/wR.png', wn: 'pieces4/wN.png',
+      wb: 'pieces4/wB.png', wq: 'pieces4/wQ.png', wk: 'pieces4/wK.png',
+      bp: 'pieces4/bP.png', br: 'pieces4/bR.png', bn: 'pieces4/bN.png',
+      bb: 'pieces4/bB.png', bq: 'pieces4/bQ.png', bk: 'pieces4/bK.png'
     }
   };
 
   const PIECE_SET_OPTIONS = [
     { key: 'pixel', icon: 'icons/P1.png', label: 'P1' },
-    { key: 'set2',  icon: 'icons/P2.png', label: 'P2' }
+    { key: 'set2',  icon: 'icons/P2.png', label: 'P2' },
+    { key: 'set3',  icon: 'pieces3/wP.png', label: 'P3' },
+    { key: 'set4',  icon: 'pieces4/wP.png', label: 'P4' }
   ];
 
   const BOARD_OPTIONS = [
@@ -1348,7 +1362,11 @@
     { board: 'backrounds/board5.png', icon: 'icons/BG5.png', label: 'BG5' },
     { board: 'backrounds/board6.png', icon: 'icons/BG6.png', label: 'BG6' },
     { board: 'backrounds/board7.png', icon: 'icons/BG7.png', label: 'BG7' },
-    { board: 'backrounds/board8.png', icon: 'icons/BG8.png', label: 'BG8' }
+    { board: 'backrounds/board8.png', icon: 'icons/BG8.png', label: 'BG8' },
+    { board: 'backrounds/board9.png', icon: 'icons/BG9.png', label: 'BG9' },
+    { board: 'backrounds/board10.png', icon: 'icons/BG10.png', label: 'BG10' },
+    { board: 'backrounds/board11.png', icon: 'icons/BG11.png', label: 'BG11' },
+    { board: 'backrounds/board12.png', icon: 'icons/BG12.png', label: 'BG12' }
   ];
 
   const savedBoard = readStorage(STORAGE_KEYS.board);
@@ -1674,7 +1692,8 @@
     if (activeSoundVoices >= MAX_SOUND_VOICES && mappedType !== 'win' && mappedType !== 'lose' && mappedType !== 'draw') return;
 
     lastSoundPlayedAt[mappedType] = nowMs;
-    const volumeScale = options.volumeScale ?? 1.0;
+    const CLICK_VOLUME = 0.4; // lower = quieter click
+    const volumeScale = (options.volumeScale ?? 1.0) * (mappedType === 'uiclick' ? CLICK_VOLUME : 1);
 
     if (soundMode === 'wood' && WOOD_SOUND_FILES[mappedType]) {
       playWoodMp3(mappedType, volumeScale);
@@ -1852,9 +1871,9 @@
   };
 
   const loadedBoards = {};
-  const loadedPieceImgs = { pixel: {}, set2: {} };
-  const pieceLoadedStatus = { pixel: {}, set2: {} };
-  const piecePreviewUrls = { pixel: {}, set2: {} };
+  const loadedPieceImgs = { pixel: {}, set2: {}, set3: {}, set4: {} };
+  const pieceLoadedStatus = { pixel: {}, set2: {}, set3: {}, set4: {} };
+  const piecePreviewUrls = { pixel: {}, set2: {}, set3: {}, set4: {} };
   const loadedBadges = {};
   const badgeLoadedStatus = {};
 
@@ -2784,6 +2803,8 @@
   // 8. POINTER DRAG/TAP, PREMOVE & RIGHT-CLICK
   // ==========================================
   canvas.addEventListener('contextmenu', e => e.preventDefault());
+  // No browser menu if you cancel a drag with the mouse outside the board
+  window.addEventListener('contextmenu', e => { if (isDragging || cancelDragOnNextUp) e.preventDefault(); });
 
   canvas.addEventListener('pointerdown', (e) => {
     if (!startupSideChosen && activeTab === 'play') return;
@@ -2814,7 +2835,6 @@
         selectedSquare = null;
         legalMoves = [];
         canvas.classList.remove('grabbing');
-        playChessSound('uiclick', { volumeScale: 0.65 });
         requestRender();
         return;
       }
@@ -2822,7 +2842,6 @@
         premoves = [];
         selectedSquare = null;
         legalMoves = [];
-        playChessSound('uiclick', { volumeScale: 0.75 });
         updateStatus();
         updateHistoryUI();
         requestRender();
@@ -2874,6 +2893,17 @@
       }
 
       const piece = pmTurnGame.get(clickedSq);
+      // Tapping an empty square cancels queued premoves (same as right click)
+      if (!piece && premoves.length > 0) {
+        premoves = [];
+        selectedSquare = null;
+        legalMoves = [];
+        playChessSound('uiclick', { volumeScale: 0.75 });
+        updateStatus();
+        updateHistoryUI();
+        requestRender();
+        return;
+      }
       if (piece && piece.color === humanSide) {
         selectedSquare = clickedSq;
         legalMoves = pmTurnGame.moves({ square: clickedSq, verbose: true });
@@ -2930,6 +2960,20 @@
       if (pos.x >= 0 && pos.x <= 1024 && pos.y >= 0 && pos.y <= 1024) {
         applyEditorBrushAt(col, row, editorEraseMode);
       }
+      return;
+    }
+
+    // With the left button held, a right click arrives here (not as pointerdown)
+    if (isDragging && e.pointerType === 'mouse' && (e.buttons & 2)) {
+      isDragging = false;
+      cancelDragOnNextUp = true;
+      activePointerId = null;
+      dragFromSq = null;
+      dragPiece = null;
+      selectedSquare = null;
+      legalMoves = [];
+      canvas.classList.remove('grabbing');
+      requestRender();
       return;
     }
 
