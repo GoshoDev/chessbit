@@ -204,7 +204,7 @@
 
   .tab-bar {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.7fr);
     gap: 6px;
   }
 
@@ -232,6 +232,8 @@
     border: 4px solid var(--border-dark);
     box-shadow: inset 2px 2px 0px #363636;
   }
+
+  .tab-bar .tab-btn[data-tab="pgn"] { font-size: 6px; line-height: 1.5; padding-left: 0; padding-right: 0; overflow-wrap: anywhere; }
 
   .tab-btn.active {
     background: var(--accent);
@@ -947,7 +949,7 @@
           <div id="startStepMode" class="start-step">
             <div class="start-title">NEW GAME</div>
             <button id="pickBotBtn" type="button">PLAY BOT</button>
-            <button id="pickLocalBtn" type="button" class="secondary">2 PLAYERS (SAME PC)</button>
+            <button id="pickLocalBtn" type="button" class="secondary">2 PLAYER (LOCAL)</button>
             <button id="pickOnlineBtn" type="button">PLAY A FRIEND ONLINE</button>
           </div>
 
@@ -1064,7 +1066,7 @@
       <button class="tab-btn active" data-tab="play">PLAY</button>
       <button class="tab-btn" data-tab="editor">EDITOR</button>
       <button class="tab-btn" data-tab="puzzles">PUZZLES</button>
-      <button class="tab-btn" data-tab="pgn">PGN (In Development)</button>
+      <button class="tab-btn" data-tab="pgn">PGN<br>(IN DEVELOPMENT)</button>
     </div>
 
     <div class="status-box" id="statusText">WHITE TO MOVE</div>
@@ -1126,7 +1128,7 @@
       </div>
       <button id="pgnLoadBtn" type="button">Load On Board</button>
       <div class="btn-row-3">
-        <button id="pgnLastBtn" class="secondary" type="button">My Game</button>
+        <button id="pgnLastBtn" class="secondary" type="button">Last Game</button>
         <button id="pgnCopyBtn" class="secondary" type="button">Copy</button>
         <button id="pgnClearBtn" class="secondary" type="button">Clear</button>
       </div>
@@ -3497,7 +3499,7 @@
 
   function openSetup(vsBot) {
     setupVsBot = vsBot;
-    document.getElementById('setupTitle').textContent = vsBot ? 'PLAY BOT' : '2 PLAYERS';
+    document.getElementById('setupTitle').textContent = vsBot ? 'PLAY BOT' : '2 PLAYER (LOCAL)';
     document.getElementById('botOptions').hidden = !vsBot;
     ensureAudio();
     playChessSound('uiclick', { volumeScale: 0.75 });
