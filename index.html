@@ -204,9 +204,25 @@
 
   .tab-bar {
     display: grid;
-    grid-template-columns: 1fr 1fr 1fr;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 6px;
   }
+
+  #pgnText {
+    width: 100%;
+    box-sizing: border-box;
+    height: 130px;
+    resize: vertical;
+    background: var(--panel-dark);
+    color: var(--text);
+    border: 4px solid var(--border-dark);
+    padding: 7px;
+    font-family: monospace;
+    font-size: 12px;
+    line-height: 1.4;
+  }
+
+  .nav-strip.four { grid-template-columns: repeat(4, 1fr); }
 
   .tab-btn {
     padding: 7px 4px;
@@ -786,6 +802,7 @@
     .sidebar { gap: 14px; }
     button, select { min-height: 44px; font-size: 10px !important; }
     #onlineLink { min-height: 44px; }
+    #pgnText { font-size: 16px; }
     .tab-bar { gap: 10px; }
     label, .status-box, .puzzle-desc, .move-history { font-size: 10px; }
     .move-history { height: 120px; }
@@ -1047,6 +1064,7 @@
       <button class="tab-btn active" data-tab="play">PLAY</button>
       <button class="tab-btn" data-tab="editor">EDITOR</button>
       <button class="tab-btn" data-tab="puzzles">PUZZLES</button>
+      <button class="tab-btn" data-tab="pgn">PGN (In Development)</button>
     </div>
 
     <div class="status-box" id="statusText">WHITE TO MOVE</div>
@@ -1092,6 +1110,37 @@
       </div>
 
       <div class="hint-text">DRAG/TAP: MOVE &bull; PREMOVE &bull; R-CLICK: ARROWS &bull; F: HIDE MENU</div>
+    </div>
+
+    <!-- TAB 4: PGN -->
+    <div id="tab-pgn" class="tab-panel">
+      <div class="nav-strip four">
+        <button id="pgnFirstBtn" class="nav-btn" title="Start Position">|&lt;</button>
+        <button id="pgnPrevBtn" class="nav-btn" title="Previous Move">&lt;</button>
+        <button id="pgnNextBtn" class="nav-btn" title="Next Move">&gt;</button>
+        <button id="pgnLastMoveBtn" class="nav-btn" title="Last Move">&gt;|</button>
+      </div>
+      <div class="control-group">
+        <label for="pgnText">PGN (PASTE A GAME HERE)</label>
+        <textarea id="pgnText" spellcheck="false" autocomplete="off"></textarea>
+      </div>
+      <button id="pgnLoadBtn" type="button">Load On Board</button>
+      <div class="btn-row-3">
+        <button id="pgnLastBtn" class="secondary" type="button">My Game</button>
+        <button id="pgnCopyBtn" class="secondary" type="button">Copy</button>
+        <button id="pgnClearBtn" class="secondary" type="button">Clear</button>
+      </div>
+      <div class="btn-row">
+        <button id="pgnSaveBtn" class="secondary" type="button">Save File</button>
+        <button id="pgnOpenBtn" class="secondary" type="button">Open File</button>
+      </div>
+      <input id="pgnFile" type="file" accept=".pgn,.txt" hidden>
+      <div class="hint-text" id="pgnMsg" aria-live="polite"></div>
+      <button id="pgnFlipBtn" class="secondary" type="button">Flip Board</button>
+      <div class="control-group">
+        <label>MOVES</label>
+        <div class="move-history" id="pgnMoves"></div>
+      </div>
     </div>
 
     <!-- TAB 2: BOARD EDITOR -->
@@ -1327,7 +1376,8 @@
   const tabPanels = {
     play: document.getElementById('tab-play'),
     editor: document.getElementById('tab-editor'),
-    puzzles: document.getElementById('tab-puzzles')
+    puzzles: document.getElementById('tab-puzzles'),
+    pgn: document.getElementById('tab-pgn')
   };
 
   // Safe localStorage helpers
@@ -1642,6 +1692,219 @@
   }
 
   // ==========================================
+  // PGN TAB
+  // ==========================================
+  const PGN_STORAGE_KEY = 'chessbitLastPgn';
+  const pgnText = document.getElementById('pgnText');
+  const pgnMsg = document.getElementById('pgnMsg');
+  const pgnMovesEl = document.getElementById('pgnMoves');
+  const pgnFile = document.getElementById('pgnFile');
+  const pgnFirstBtn = document.getElementById('pgnFirstBtn');
+  const pgnPrevBtn = document.getElementById('pgnPrevBtn');
+  const pgnNextBtn = document.getElementById('pgnNextBtn');
+  const pgnLastMoveBtn = document.getElementById('pgnLastMoveBtn');
+  let pgnResult = null;   // null = nothing loaded, '' = loaded without a result
+  let stash = null;
+  let lastGamePgn = readStorage(PGN_STORAGE_KEY) || '';
+
+  function replayMoves(startFen, snaps) {
+    game.load(startFen);
+    for (let i = 1; i < snaps.length; i++) {
+      const m = snaps[i].moveObj;
+      game.move({ from: m.from, to: m.to, promotion: m.promotion });
+    }
+  }
+
+  function gameResult() {
+    if (resignedColor) return resignedColor === 'w' ? '0-1' : '1-0';
+    if (gameOverByClock) return game.turn() === 'w' ? '0-1' : '1-0';
+    if (game.in_checkmate()) return game.turn() === 'w' ? '0-1' : '1-0';
+    if (game.in_draw()) return '1/2-1/2';
+    return '*';
+  }
+
+  function buildPgn() {
+    const out = new Chess(baseStartFen);
+    for (let i = 1; i < moveSnapshots.length; i++) {
+      const m = moveSnapshots[i].moveObj;
+      out.move({ from: m.from, to: m.to, promotion: m.promotion });
+    }
+    const side = getActiveHumanSide();
+    let white = 'Player 1';
+    let black = 'Player 2';
+    if (online.active) {
+      white = online.color === 'w' ? 'Me' : 'Friend';
+      black = online.color === 'b' ? 'Me' : 'Friend';
+    } else if (side === 'w') { white = 'Me'; black = 'Computer'; }
+    else if (side === 'b') { white = 'Computer'; black = 'Me'; }
+    const d = new Date();
+    const pad = n => String(n).padStart(2, '0');
+    out.header('Event', 'Chessbit game', 'Site', 'Chessbit',
+      'Date', `${d.getFullYear()}.${pad(d.getMonth() + 1)}.${pad(d.getDate())}`,
+      'White', white, 'Black', black, 'Result', gameResult());
+    return out.pgn({ max_width: 70, newline_char: '\n' });
+  }
+
+  // Keeps a copy of the latest real game, so New Game or a refresh doesn't lose it
+  function rememberGame() {
+    if (activeTab !== 'play' || !startupSideChosen || moveSnapshots.length <= 1) return;
+    lastGamePgn = buildPgn();
+    writeStorage(PGN_STORAGE_KEY, lastGamePgn);
+  }
+
+  function stashGame() {
+    stash = {
+      baseStartFen, moveSnapshots, viewIndex, lastMove, resignedColor, gameOverByClock,
+      whiteTimeMs, blackTimeMs, flipped, arrows, highlights
+    };
+    resignedColor = null;
+    gameOverByClock = false;
+    arrows = [];
+    highlights = new Set();
+    pgnResult = null;
+  }
+
+  function restoreGame() {
+    if (!stash) return;
+    ({
+      baseStartFen, moveSnapshots, viewIndex, lastMove, resignedColor, gameOverByClock,
+      whiteTimeMs, blackTimeMs, flipped, arrows, highlights
+    } = stash);
+    stash = null;
+    pgnResult = null;
+    activeAnimations = [];
+    replayMoves(baseStartFen, moveSnapshots);
+  }
+
+  function openPgnTab() {
+    if (lastGamePgn) pgnText.value = lastGamePgn;
+    pgnMsg.textContent = lastGamePgn
+      ? 'YOUR LAST GAME IS IN THE BOX. COPY IT, SAVE IT OR LOAD IT.'
+      : 'PASTE A PGN OR OPEN A FILE, THEN PRESS LOAD.';
+    updateStatus();
+    updateHistoryUI();
+    renderClocks();
+    requestRender();
+  }
+
+  function parsePgn(text) {
+    let src = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').trim();
+    if (!src) return null;
+    // A file can hold many games: take the first one
+    src = src.split(/\n\s*\n(?=\s*\[)/)[0];
+    const headers = [];
+    const moves = [];
+    src.split('\n').forEach(line => {
+      const h = line.trim().match(/^\[(\w+)\s+"(.*)"\]$/);
+      if (h && !moves.length) headers.push([h[1], h[2]]);
+      else if (line.trim() && !line.startsWith('%')) moves.push(line);
+    });
+    const tags = Object.fromEntries(headers);
+    if (tags.FEN && !game.validate_fen(tags.FEN).valid) return null;
+
+    let body = moves.join('\n').replace(/\{[^}]*\}/g, ' ').replace(/;[^\n]*/g, ' ');
+    let previous;
+    do { previous = body; body = body.replace(/\([^()]*\)/g, ' '); } while (body !== previous);
+    body = body.replace(/\$\d+/g, ' ').replace(/[!?]+/g, '')
+      .replace(/0-0-0/g, 'O-O-O').replace(/0-0/g, 'O-O').replace(/\s+/g, ' ').trim();
+    const token = body.match(/(1-0|0-1|1\/2-1\/2|\*)$/);
+    if (token) body = body.slice(0, -token[0].length).trim();
+
+    const reader = tags.FEN ? new Chess(tags.FEN) : new Chess();
+    const startFen = reader.fen();
+    // Play the moves one by one so a bad one can be pointed out
+    for (const word of body.split(' ')) {
+      const san = word.replace(/^\d+\.+/, '');
+      if (!san) continue;
+      if (!reader.move(san, { sloppy: true })) return { error: san };
+    }
+    const history = reader.history({ verbose: true });
+    if (!history.length && !tags.FEN) return null;
+    const result = tags.Result && tags.Result !== '*' ? tags.Result : (token ? token[0] : '*');
+    return { startFen, history, result };
+  }
+
+  function loadPgn() {
+    const parsed = parsePgn(pgnText.value);
+    if (!parsed || parsed.error) {
+      pgnMsg.textContent = parsed ? `CAN'T READ THIS PGN. BAD MOVE: ${parsed.error}` : "CAN'T READ THIS PGN.";
+      return;
+    }
+    game.load(parsed.startFen);
+    parsed.history.forEach(m => game.move({ from: m.from, to: m.to, promotion: m.promotion }));
+    rebuildHistoryFromGame(parsed.startFen);
+    pgnResult = {
+      '1-0': '1-0 WHITE WINS',
+      '0-1': '0-1 BLACK WINS',
+      '1/2-1/2': 'GAME DRAWN'
+    }[parsed.result] || '';
+    activeAnimations = [];
+    arrows = [];
+    highlights.clear();
+    pgnMsg.textContent = `LOADED ${parsed.history.length} HALF-MOVES. USE THE ARROWS TO REPLAY.`;
+    goToHistoryIndex(0);
+    // Phones: bring the board and the replay arrows into view together
+    if (window.innerWidth <= 900) pgnFirstBtn.scrollIntoView({ block: 'end', behavior: 'smooth' });
+  }
+
+  document.getElementById('pgnLoadBtn').addEventListener('click', loadPgn);
+  pgnFirstBtn.addEventListener('click', () => goToHistoryIndex(0));
+  pgnPrevBtn.addEventListener('click', () => goToHistoryIndex(viewIndex - 1));
+  pgnNextBtn.addEventListener('click', () => goToHistoryIndex(viewIndex + 1));
+  pgnLastMoveBtn.addEventListener('click', () => goToHistoryIndex(moveSnapshots.length - 1));
+  document.getElementById('pgnFlipBtn').addEventListener('click', () => {
+    flipped = !flipped;
+    playChessSound('uiclick', { volumeScale: 0.7 });
+    renderClocks();
+    requestRender();
+  });
+  document.getElementById('pgnLastBtn').addEventListener('click', () => {
+    pgnText.value = lastGamePgn;
+    pgnMsg.textContent = lastGamePgn ? 'THIS IS YOUR LAST GAME.' : 'NO GAME PLAYED YET.';
+  });
+  document.getElementById('pgnClearBtn').addEventListener('click', () => {
+    pgnText.value = '';
+    pgnMsg.textContent = 'PASTE A PGN OR OPEN A FILE, THEN PRESS LOAD.';
+  });
+  document.getElementById('pgnCopyBtn').addEventListener('click', async () => {
+    if (!pgnText.value.trim()) { pgnMsg.textContent = 'NOTHING TO COPY.'; return; }
+    try {
+      await navigator.clipboard.writeText(pgnText.value);
+      pgnMsg.textContent = 'COPIED!';
+    } catch (_) {
+      pgnText.select();
+      pgnMsg.textContent = document.execCommand('copy') ? 'COPIED!' : 'SELECT THE TEXT AND COPY IT.';
+    }
+  });
+  document.getElementById('pgnSaveBtn').addEventListener('click', () => {
+    if (!pgnText.value.trim()) { pgnMsg.textContent = 'NOTHING TO SAVE.'; return; }
+    const url = URL.createObjectURL(new Blob([pgnText.value + '\n'], { type: 'application/x-chess-pgn' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'chessbit-game.pgn';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+  document.getElementById('pgnOpenBtn').addEventListener('click', () => pgnFile.click());
+  pgnFile.addEventListener('change', async () => {
+    const file = pgnFile.files[0];
+    if (!file) return;
+    pgnText.value = await file.text();
+    pgnFile.value = '';
+    // The tab may have changed while the file was being picked
+    if (activeTab === 'pgn') loadPgn();
+  });
+  window.addEventListener('keydown', (e) => {
+    if (activeTab !== 'pgn' || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+    const tag = document.activeElement ? document.activeElement.tagName : '';
+    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+    e.preventDefault();
+    goToHistoryIndex(viewIndex + (e.key === 'ArrowLeft' ? -1 : 1));
+  });
+
+  // ==========================================
   // 1. CLOCK SYSTEM
   // ==========================================
   function parseTimeControl(val) {
@@ -1693,7 +1956,7 @@
     bottomClockDisplay.textContent = formatClock(bottomMs);
 
     const turn = game.turn();
-    const isRunning = !game.game_over() && !gameOverByClock && activeTab !== 'editor' && startupSideChosen;
+    const isRunning = !game.game_over() && !gameOverByClock && activeTab !== 'editor' && activeTab !== 'pgn' && startupSideChosen;
     topClockDisplay.classList.toggle('active-turn', isRunning && turn === topSide);
     bottomClockDisplay.classList.toggle('active-turn', isRunning && turn === bottomSide);
     topClockDisplay.classList.toggle('low-time', topMs <= 15000);
@@ -1705,7 +1968,7 @@
     const dt = now - lastClockTick;
     lastClockTick = now;
 
-    if (!startupSideChosen || !clockEnabled || game.game_over() || gameOverByClock || activeTab === 'editor' || moveSnapshots.length <= 1 || (online.active && !online.ready)) {
+    if (!startupSideChosen || !clockEnabled || game.game_over() || gameOverByClock || activeTab === 'editor' || activeTab === 'pgn' || moveSnapshots.length <= 1 || (online.active && !online.ready)) {
       renderClocks();
       return;
     }
@@ -2223,7 +2486,7 @@
           stockfishReady = true;
           engineStatusEl.textContent = 'STOCKFISH ENGINE READY';
           updateEngineOptions();
-          if (startupSideChosen && !aiThinking && activeTab !== 'editor') askAIForMove();
+          if (startupSideChosen && !aiThinking && activeTab !== 'editor' && activeTab !== 'pgn') askAIForMove();
         } else if (line.startsWith('bestmove')) {
           const reqId = pendingStockfishReqId;
           pendingStockfishReqId = null;
@@ -2269,7 +2532,7 @@
   }
 
   function askAIForMove() {
-    if (online.active || !startupSideChosen || activeTab === 'editor' || game.game_over() || gameOverByClock) return;
+    if (online.active || !startupSideChosen || activeTab === 'editor' || activeTab === 'pgn' || game.game_over() || gameOverByClock) return;
     const playerSide = getActiveHumanSide();
     if (playerSide === 'none' || game.turn() === playerSide) return;
     if (aiThinking || aiTimerId) return;
@@ -2996,6 +3259,8 @@
       return;
     }
 
+    if (activeTab === 'pgn') return;
+
     if (e.button !== 0 && e.pointerType === 'mouse') return;
 
     if (arrows.length > 0 || highlights.size > 0) {
@@ -3381,6 +3646,16 @@
       return;
     }
 
+    if (activeTab === 'pgn') {
+      statusText.classList.remove('check');
+      const last = moveSnapshots.length - 1;
+      if (pgnResult === null) statusText.textContent = 'PGN MODE';
+      else if (!isViewingHistory() && pgnResult) statusText.textContent = pgnResult;
+      else statusText.textContent = `MOVE ${viewIndex}/${last}`;
+      return;
+    }
+    rememberGame();
+
     const turnName = game.turn() === 'w' ? 'WHITE' : 'BLACK';
     statusText.classList.remove('check');
 
@@ -3424,26 +3699,30 @@
       const bSpan = bSnap ? `<span class="${(i + 1) === viewIndex ? 'move-item current' : 'move-item'}" data-idx="${i + 1}">${bSnap.san}</span>` : '';
       html += `<div>${String(moveNum).padStart(2, ' ')}. ${wSpan} ${bSpan}</div>`;
     }
-    moveHistoryEl.innerHTML = html;
+    const listEl = activeTab === 'pgn' ? pgnMovesEl : moveHistoryEl;
+    listEl.innerHTML = html;
 
-    moveHistoryEl.querySelectorAll('.move-item').forEach(el => {
+    listEl.querySelectorAll('.move-item').forEach(el => {
       el.addEventListener('click', () => goToHistoryIndex(parseInt(el.dataset.idx, 10)));
     });
 
-    const activeEl = moveHistoryEl.querySelector('.move-item.current');
+    const activeEl = listEl.querySelector('.move-item.current');
     if (activeEl) {
-      const box = moveHistoryEl.getBoundingClientRect();
+      const box = listEl.getBoundingClientRect();
       const item = activeEl.getBoundingClientRect();
-      if (item.top < box.top) moveHistoryEl.scrollTop -= box.top - item.top;
-      else if (item.bottom > box.bottom) moveHistoryEl.scrollTop += item.bottom - box.bottom;
+      if (item.top < box.top) listEl.scrollTop -= box.top - item.top;
+      else if (item.bottom > box.bottom) listEl.scrollTop += item.bottom - box.bottom;
     }
-    else if (!isViewingHistory()) moveHistoryEl.scrollTop = moveHistoryEl.scrollHeight;
+    else if (!isViewingHistory()) listEl.scrollTop = listEl.scrollHeight;
 
     firstMoveBtn.disabled = viewIndex <= 0;
     prevMoveBtn.disabled = viewIndex <= 0;
     nextMoveBtn.disabled = viewIndex >= moveSnapshots.length - 1;
     lastMoveBtn.disabled = viewIndex >= moveSnapshots.length - 1;
     cancelPremovesBtn.disabled = premoves.length === 0;
+    pgnFirstBtn.disabled = pgnPrevBtn.disabled = viewIndex <= 0;
+    pgnNextBtn.disabled = pgnLastMoveBtn.disabled = viewIndex >= moveSnapshots.length - 1;
+    rememberGame();
   }
 
   firstMoveBtn.addEventListener('click', () => goToHistoryIndex(0));
@@ -3485,6 +3764,9 @@
 
       if (startupSideChosen) startSideModal.classList.remove('open');
 
+      if (activeTab === 'pgn') restoreGame();
+      if (targetTab === 'pgn') stashGame();
+
       activeTab = targetTab;
       tabButtons.forEach(b => b.classList.toggle('active', b.dataset.tab === targetTab));
       Object.entries(tabPanels).forEach(([name, panel]) => panel.classList.toggle('active', name === targetTab));
@@ -3498,6 +3780,8 @@
         requestRender();
       } else if (targetTab === 'puzzles') {
         loadPuzzle(currentPuzzleIdx);
+      } else if (targetTab === 'pgn') {
+        openPgnTab();
       } else {
         updateStatus();
         updateHistoryUI();
